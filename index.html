@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>DUR DE! — Akran Zorbalığına Karşı</title>
+<style>
+  :root{
+    --board:#22352c; --board2:#1b2b23; --chalk:#f2efe4; --chalk-dim:#f2efe48c;
+    --paper:#fbf7ea; --paper2:#fffdf6; --rule:rgba(110,150,205,.22); --margin:#e08c8c;
+    --ink:#1e2a44; --ink2:#43506d; --red:#c8312b; --red-dark:#7d1d19;
+    --wood:#7a5232; --green:#2f7d52; --amber:#c9781c; --muted:#6c6f78;
+    --serif: Georgia, "Times New Roman", "Liberation Serif", serif;
+    --sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+    --black: "Arial Black", "Segoe UI Black", "Helvetica Neue", Arial, sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--board);font-family:var(--sans);color:var(--ink)}
+  canvas{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair}
+  button{font-family:inherit;cursor:pointer}
+
+  /* ---------- HUD: tahtaya tebeşirle yazılmış ---------- */
+  #hud{position:fixed;top:0;left:0;right:0;display:none;align-items:center;gap:clamp(12px,3vw,34px);
+       padding:12px max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));
+       color:var(--chalk);z-index:5;pointer-events:none;font-family:var(--mono);text-transform:uppercase;
+       letter-spacing:.08em;text-shadow:0 0 1px #fff8, 0 0 6px #ffffff22}
+  #hud .lbl{font-size:clamp(10px,1.2vw,12px);opacity:.65;display:block;line-height:1}
+  #hud .val{font-size:clamp(18px,2.6vw,28px);font-weight:700;line-height:1.15}
+  #hud .hearts{letter-spacing:.12em}
+  #hud .hearts i{font-style:normal;color:#ff8f8f}
+  #hud .hearts i.off{color:var(--chalk-dim);opacity:.45}
+  #hud .spacer{flex:1}
+  #hud .player{max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:none;font-family:var(--serif);font-style:italic;letter-spacing:0}
+  #hud button{pointer-events:auto;background:transparent;color:var(--chalk);border:2px solid var(--chalk-dim);
+              border-radius:3px;width:44px;height:44px;font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:0}
+  #hud button:hover{border-color:var(--chalk);background:#ffffff10}
+
+  /* ---------- Hata notu (yapışkan not) ---------- */
+  #toast{position:fixed;left:50%;top:78px;z-index:6;width:min(90vw,500px);
+         background:#fff3a8;color:var(--ink);padding:14px 18px 14px 18px;
+         box-shadow:0 2px 0 #e6d77f, 0 14px 30px rgba(0,0,0,.45);
+         transform:translateX(-50%) rotate(-1.2deg) translateY(-14px);opacity:0;pointer-events:none;
+         transition:opacity .2s, transform .25s}
+  #toast::before{content:"";position:absolute;top:-10px;left:50%;width:90px;height:20px;transform:translateX(-50%) rotate(2deg);
+                 background:rgba(235,226,200,.75);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+  #toast.show{opacity:1;transform:translateX(-50%) rotate(-1.2deg) translateY(0)}
+  #toast .t{font-family:var(--black);color:var(--red);font-size:clamp(15px,2vw,19px);letter-spacing:.02em;text-transform:uppercase}
+  #toast .q{font-family:var(--serif);font-style:italic;font-size:clamp(14px,1.8vw,17px);margin:6px 0;color:var(--ink2)}
+  #toast .e{font-size:clamp(14px,1.7vw,17px);line-height:1.4}
+  #toast .k{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;border:1.5px solid var(--red);color:var(--red);padding:1px 6px;margin-left:4px;transform:rotate(-2deg)}
+
+  /* ---------- Ekran kabukları ---------- */
+  .screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:10;padding:14px;
+          background:rgba(12,20,16,.74)}
+  .screen.show{display:flex}
+  .sheet{position:relative;width:min(96vw,780px);max-height:94vh;overflow:auto;color:var(--ink);
+         box-shadow:0 1px 0 #d9d2bd, 0 26px 60px rgba(0,0,0,.55)}
+  .sheet.narrow{width:min(94vw,460px)}
+
+  /* Defter sayfası */
+  .notebook{background:
+      linear-gradient(90deg, transparent 0 calc(var(--ml) - 2px), var(--margin) calc(var(--ml) - 2px) var(--ml), transparent var(--ml)),
+      repeating-linear-gradient(180deg, transparent 0 31px, var(--rule) 31px 32px),
+      var(--paper);
+    --ml:52px; padding:28px 28px 26px calc(var(--ml) + 20px);border-radius:2px}
+  @media (max-width:560px){ .notebook{--ml:30px;padding:22px 16px 20px calc(var(--ml) + 12px)} }
+
+  /* Karne kâğıdı */
+  .document{background:var(--paper2);padding:clamp(18px,3.5vw,38px);border-radius:2px}
+  .document .frame{border:1px solid var(--ink);outline:4px double var(--ink);outline-offset:4px;padding:clamp(14px,3vw,28px);margin:6px}
+
+  /* Tipografi */
+  .title{font-family:var(--serif);font-weight:700;font-size:clamp(40px,7vw,68px);line-height:1;margin:0;letter-spacing:-.01em}
+  .stamp{display:inline-block;font-family:var(--black);color:var(--red);border:.09em solid var(--red);padding:.02em .18em .04em;
+         transform:rotate(-7deg);letter-spacing:.04em;margin-right:.12em;box-shadow:inset 0 0 0 .03em var(--paper);opacity:.92}
+  .lead{font-family:var(--serif);font-style:italic;font-size:clamp(16px,2.1vw,20px);color:var(--ink2);margin:14px 0 22px}
+  .label{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  h2{font-family:var(--serif);font-size:clamp(24px,3.6vw,34px);margin:0 0 6px;line-height:1.1}
+  h3{font-family:var(--mono);font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin:26px 0 10px;color:var(--ink);
+     display:flex;align-items:center;gap:10px}
+  h3::after{content:"";flex:1;border-top:1px solid currentColor;opacity:.35}
+  p{line-height:1.5}
+
+  /* Form */
+  .field{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+  .line-input{flex:1;min-width:200px;border:0;border-bottom:2px solid var(--ink);background:transparent;
+              font-family:var(--serif);font-style:italic;font-size:clamp(22px,3vw,28px);padding:6px 2px;color:var(--ink);border-radius:0}
+  .line-input:focus{outline:none;border-bottom-color:var(--red)}
+  .line-input::placeholder{color:#9aa0ad}
+  input.box,select.box{width:100%;font-family:var(--sans);font-size:17px;padding:11px 12px;border:1.5px solid var(--ink);border-radius:2px;background:#fff;color:var(--ink)}
+  input.box:focus,select.box:focus{outline:2px solid var(--red);outline-offset:1px}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:2px solid var(--ink);background:var(--paper);
+       color:var(--ink);border-radius:3px;box-shadow:3px 3px 0 var(--ink);padding:12px 20px;font-weight:700;font-size:clamp(15px,1.9vw,18px);
+       transition:transform .05s, box-shadow .05s}
+  .btn:hover{background:#fff}
+  .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+  .btn.red{background:var(--red);color:#fff;border-color:var(--red-dark);box-shadow:3px 3px 0 var(--red-dark)}
+  .btn.red:hover{background:#d63a33}
+  .btn.ink{background:var(--ink);color:var(--paper);box-shadow:3px 3px 0 #000}
+  .btn.ghost{box-shadow:none;border-style:dashed;background:transparent}
+  .btn.small{padding:7px 12px;font-size:14px;box-shadow:2px 2px 0 var(--ink)}
+  .btn.small.red{box-shadow:2px 2px 0 var(--red-dark)}
+  .btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+  .btns .btn{flex:1;min-width:150px}
+  .err{color:var(--red);font-weight:700;min-height:1.3em;margin-top:8px;font-size:15px}
+  .ok{color:var(--green);font-weight:700}
+
+  /* Başlangıç: nasıl oynanır */
+  .rules{counter-reset:r;list-style:none;padding:0;margin:0}
+  .rules li{counter-increment:r;position:relative;padding:6px 0 6px 38px;line-height:1.45;font-size:clamp(15px,1.8vw,17px)}
+  .rules li::before{content:counter(r);position:absolute;left:0;top:5px;width:26px;height:26px;border:1.5px solid var(--ink);border-radius:50%;
+                    display:grid;place-items:center;font-family:var(--mono);font-size:13px;font-weight:700}
+  .rules b{background:linear-gradient(transparent 60%, #ffe58a 60%)}
+  .types{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:8px}
+  @media (max-width:680px){ .types{grid-template-columns:repeat(2,1fr)} }
+  .types div{background:#fff;border:1px solid #d8d2c0;padding:10px 12px;font-size:14px;line-height:1.4;transform:rotate(var(--r,0deg));box-shadow:0 2px 4px rgba(0,0,0,.06)}
+  .types div:nth-child(1){--r:-.8deg}.types div:nth-child(2){--r:.6deg}.types div:nth-child(3){--r:-.4deg}.types div:nth-child(4){--r:.9deg}
+  .types strong{display:block;font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--red);margin-bottom:3px}
+  .def{font-family:var(--serif);font-size:clamp(15px,1.8vw,17px);line-height:1.55;border-left:3px solid var(--ink);padding-left:14px;margin:6px 0 4px}
+  .source{font-size:12.5px;color:var(--muted);line-height:1.45;margin-top:22px;font-family:var(--serif);font-style:italic}
+  .toggle{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;width:100%}
+  .linkish{background:none;border:0;padding:0;font-weight:700;color:var(--ink);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;font-size:15px}
+
+  /* Tablolar (sınıf listesi) */
+  table{width:100%;border-collapse:collapse;font-size:clamp(14px,1.8vw,16px)}
+  th{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1.5px solid var(--ink)}
+  td{padding:9px 8px;border-bottom:1px solid #d9d4c4}
+  td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  td.rk{font-family:var(--mono);font-weight:700;width:42px}
+  tr.me td{background:#fff1a6}
+  tr.me td:first-child{box-shadow:inset 4px 0 0 var(--red)}
+
+  /* Karne */
+  .doc-head{text-align:center;border-bottom:1px solid var(--ink);padding-bottom:14px;margin-bottom:18px;position:relative}
+  .doc-head .label{display:block;margin-bottom:6px}
+  .doc-head h2{font-size:clamp(26px,4.4vw,40px);letter-spacing:.02em}
+  .doc-head .who{font-family:var(--serif);font-style:italic;font-size:clamp(18px,2.6vw,24px);margin-top:6px}
+  .grade-row{display:grid;grid-template-columns:1fr auto;gap:22px;align-items:start}
+  @media (max-width:560px){ .grade-row{grid-template-columns:1fr} .grade{justify-self:center} }
+  .report td:first-child{color:var(--ink2)}
+  .report td:last-child{text-align:right;font-family:var(--mono);font-weight:700;font-variant-numeric:tabular-nums}
+  .grade{width:150px;height:150px;border:3px solid var(--red);border-radius:50%;display:grid;place-items:center;text-align:center;
+         color:var(--red);transform:rotate(-9deg);position:relative;margin-top:4px}
+  .grade::before{content:"";position:absolute;inset:6px;border:1px solid var(--red);border-radius:50%}
+  .grade b{font-family:var(--serif);font-size:30px;line-height:1;display:block}
+  .grade span{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase}
+  .remark{font-family:var(--serif);font-style:italic;font-size:clamp(16px,2vw,18px);line-height:1.55;
+          background:repeating-linear-gradient(180deg, transparent 0 27px, rgba(30,42,68,.18) 27px 28px);padding:2px 2px 4px;margin:0}
+  .fix{padding:10px 0;border-bottom:1px dashed #cfc8b4;line-height:1.45}
+  .fix:last-child{border-bottom:0}
+  .fix .s{font-family:var(--serif);font-size:clamp(15px,1.9vw,17px)}
+  .fix .s.struck{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px}
+  .fix .c{color:var(--red);font-size:15px;margin-top:3px}
+  .fix .c .tag{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;border:1.5px solid var(--red);padding:0 5px;margin-right:6px}
+  .help{margin-top:22px;border:1.5px solid var(--ink);padding:14px 16px;line-height:1.55;font-size:clamp(14px,1.7vw,16px);background:#fff}
+  .help .label{display:block;margin-bottom:6px;color:var(--ink)}
+  .help ul{margin:0;padding-left:18px}
+  .help li{margin:2px 0}
+
+  /* Final: sınıf panosu */
+  .podium{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;gap:10px;margin:18px 0 6px}
+  .podium .p{text-align:center}
+  .podium .name{font-family:var(--serif);font-style:italic;font-size:clamp(15px,2vw,19px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:6px}
+  .podium .pts{font-family:var(--mono);font-size:13px;color:var(--muted);margin-bottom:6px}
+  .podium .block{border:2px solid var(--ink);background:#fff;display:grid;place-items:center;font-family:var(--black);font-size:clamp(26px,4vw,38px)}
+  .podium .p1 .block{height:120px;background:var(--red);color:#fff;border-color:var(--red-dark)}
+  .podium .p2 .block{height:88px}
+  .podium .p3 .block{height:64px}
+
+  /* Liste yönetimi */
+  .seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--ink);border-radius:2px;overflow:hidden}
+  .seg label{padding:11px 12px;font-weight:700;cursor:pointer;text-align:center;background:#fff;font-size:15px}
+  .seg label + label{border-left:1.5px solid var(--ink)}
+  .seg input{position:absolute;opacity:0;pointer-events:none}
+  .seg label:has(input:checked){background:var(--ink);color:var(--paper)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:560px){ .grid2{grid-template-columns:1fr} }
+  .fl{display:block;margin:14px 0 6px}
+  .item{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px dashed #cfc8b4}
+  .item .tx{flex:1;line-height:1.4}
+  .item .tx .s{font-family:var(--serif);font-size:16px}
+  .item .tx .m{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-top:3px}
+  .item .tx .m.b{color:var(--red)} .item .tx .m.n{color:var(--green)}
+  .item .tx .a{font-size:14px;color:var(--muted);margin-top:2px}
+  .check{display:flex;gap:10px;align-items:center;font-weight:600;margin:18px 0 0;font-size:15px}
+  .check input{width:20px;height:20px;accent-color:var(--ink)}
+  .muted{color:var(--muted)}
+  .center{text-align:center}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .grow{flex:1}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div><span class="lbl">Can</span><span class="val hearts" id="hudLives"></span></div>
+  <div><span class="lbl">Puan</span><span class="val" id="hudScore">0</span></div>
+  <div><span class="lbl">Seviye</span><span class="val" id="hudLevel">1</span></div>
+  <span class="spacer"></span>
+  <div class="player"><span class="lbl" style="font-family:var(--mono);font-style:normal;letter-spacing:.08em">Oyuncu</span><span class="val" id="hudName" style="font-size:clamp(16px,2.2vw,22px)"></span></div>
+  <button id="btnSound" title="Ses aç/kapat" aria-label="Ses">SES</button>
+  <button id="btnPause" title="Duraklat (P)" aria-label="Duraklat">II</button>
+</div>
+
+<div id="toast"><div class="t"></div><div class="q"></div><div class="e"></div></div>
+
+<!-- ================= BAŞLANGIÇ ================= -->
+<div class="screen show" id="scrStart">
+  <div class="sheet notebook">
+    <div class="label">Akran zorbalığı farkındalık oyunu</div>
+    <h1 class="title" style="margin-top:10px"><span class="stamp">DUR</span>de!</h1>
+    <p class="lead">Zorbalığı fark et, damgala, durdur. Zorbalık olmayanı ise rahat bırak.</p>
+
+    <label class="label" for="inpName">Oyuncunun adı</label>
+    <div class="field" style="margin-top:4px">
+      <input class="line-input" id="inpName" maxlength="20" placeholder="Adını buraya yaz" autocomplete="off">
+      <button class="btn red" id="btnStart">Oyna →</button>
+    </div>
+    <div class="err" id="startErr"></div>
+
+    <h3>Nasıl oynanır</h3>
+    <ol class="rules">
+      <li>Yukarıdan <b>kâğıt notlar</b> düşer. Her notta bir davranış yazar.</li>
+      <li>Alttaki <b>DUR damgasını</b> fareyle ya da parmağınla sağa sola götür. <b>Tıkla veya dokun</b>, damga fırlasın.</li>
+      <li><b>Zorbalık olan</b> notları damgala. <b>Zorbalık olmayanları</b> vurma, tahtaya inmelerine izin ver.</li>
+      <li><b>3 canın</b> var. Zorbalık olmayanı vurursan ya da bir zorbalığı kaçırırsan bir can gider.</li>
+    </ol>
+    <p class="muted" style="font-size:14px;margin:6px 0 0">Klavye: ← → hareket · Boşluk atış · P duraklat</p>
+
+    <h3>Akran zorbalığı nedir?</h3>
+    <p class="def">Bir öğrencinin başka bir öğrenciye <b>bilerek</b> ve <b>tekrar tekrar</b> zarar vermesidir. Arada çoğu zaman bir <b>güç dengesizliği</b> vardır: fiziksel güç, yaş, kalabalık bir grup ya da popülerlik. Eşit güçte, tek seferlik bir anlaşmazlık ise <i>çatışmadır</i> ve konuşarak çözülebilir.</p>
+    <div class="types">
+      <div><strong>Fiziksel</strong>Vurmak, itmek, tekme atmak, çelme takmak, eşyaya zarar vermek.</div>
+      <div><strong>Sözel</strong>Lakap takmak, hakaret, alay etmek, tehdit, taklit etmek.</div>
+      <div><strong>Sosyal</strong>Dışlamak, görmezden gelmek, dedikodu yaymak, yalnızlaştırmak.</div>
+      <div><strong>Siber</strong>Rahatsız edici mesaj, izinsiz fotoğraf, sahte hesap, hesabı ele geçirmek.</div>
+    </div>
+
+    <div class="row" style="margin-top:22px">
+      <button class="btn small" id="btnOpenList">Cümle listesi</button>
+      <span class="muted" id="listInfo" style="font-size:14px"></span>
+    </div>
+
+    <div id="startRankWrap" style="display:none">
+      <h3>Bu oturumun sıralaması</h3>
+      <div id="startRank"></div>
+    </div>
+
+    <p class="source">İçerik, MEB il müdürlüklerinin akran zorbalığı farkındalık sunumları ve broşürlerindeki tanım ve örnekler esas alınarak hazırlanmıştır (Olweus, 1993; Pişkin ve Ayas, 2011).</p>
+  </div>
+</div>
+
+<!-- ================= DURAKLAT ================= -->
+<div class="screen" id="scrPause">
+  <div class="sheet narrow notebook center" style="--ml:0px;padding:30px 24px">
+    <div class="label">Teneffüs</div>
+    <h2 style="margin-top:6px">Oyun duraklatıldı</h2>
+    <div class="btns">
+      <button class="btn red" id="btnResume">Devam et</button>
+      <button class="btn" id="btnQuit">Bu oyunu bitir</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= KARNE (OYUN SONU) ================= -->
+<div class="screen" id="scrOver">
+  <div class="sheet document">
+    <div class="frame">
+      <div class="doc-head">
+        <span class="label">DUR DE! · Farkındalık karnesi</span>
+        <h2 id="overTitle">Oyun bitti</h2>
+        <div class="who" id="overWho"></div>
+      </div>
+
+      <div class="grade-row">
+        <table class="report"><tbody id="reportBody"></tbody></table>
+        <div class="grade" id="gradeBox"><div><b id="gradeWord">—</b><span>Not</span></div></div>
+      </div>
+
+      <h3>Öğretmen görüşü</h3>
+      <p class="remark" id="remark"></p>
+
+      <div id="mistakeWrap">
+        <h3>Düzeltmeler</h3>
+        <div id="mistakeList"></div>
+      </div>
+
+      <h3>Sınıf listesi</h3>
+      <div id="overRank"></div>
+
+      <div class="help">
+        <span class="label">Unutma</span>
+        <ul>
+          <li>Zorbalığa uğrarsan ya da tanık olursan sessiz kalma. <b>Sınıf öğretmenine, rehber öğretmenine</b>, okul yönetimine ya da ailene anlat. Bu ispiyonculuk değil, birini korumaktır.</li>
+          <li>Zorbalık yapana gülme, izleyen kalabalığın parçası olma. Zorbalığa uğrayan arkadaşının yanında dur.</li>
+          <li><b>Siber zorbalıkta</b> cevap verme, ekran görüntüsü al, kişiyi engelle ve platforma bildir.</li>
+          <li>Ciddi bir tehlike varsa: <b>ALO 183</b> Sosyal Destek Hattı · acil durumda <b>112</b>.</li>
+        </ul>
+      </div>
+
+      <div class="btns">
+        <button class="btn red" id="btnAgain">Tekrar oyna</button>
+        <button class="btn" id="btnNewPlayer">Yeni oyuncu</button>
+        <button class="btn ink" id="btnFinish">Oyunu bitir</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= FİNAL: SINIF PANOSU ================= -->
+<div class="screen" id="scrFinal">
+  <div class="sheet notebook">
+    <div class="label">Günün sonu</div>
+    <h2 style="margin-top:6px">Sınıf sıralaması</h2>
+    <p class="muted" style="margin:4px 0 0" id="finalInfo"></p>
+    <div class="podium" id="podium"></div>
+    <h3>Tüm oyuncular</h3>
+    <div id="finalRank"></div>
+    <p class="muted" style="font-size:14px;margin-top:16px">Bu ekrandayken sayfayı uyarı çıkmadan kapatabilirsin. Kapatınca sıralama silinir, eklediğin cümleler saklanır.</p>
+    <div class="btns">
+      <button class="btn" id="btnFinalBack">Ana ekrana dön</button>
+      <button class="btn red" id="btnFinalReset">Sıralamayı sıfırla ve yeni oturum başlat</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= LİSTE YÖNETİMİ ================= -->
+<div class="screen" id="scrList">
+  <div class="sheet notebook">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div>
+        <div class="label">Öğretmen paneli</div>
+        <h2 style="margin-top:6px">Cümle listesi</h2>
+      </div>
+      <button class="btn small" id="btnCloseList">Kapat ✕</button>
+    </div>
+    <p class="muted" style="margin:6px 0 4px;font-size:15px">Eklediğin cümleler bu tarayıcıda saklanır. Dosyayı kapatıp yeniden açtığında da yerinde durur.</p>
+
+    <label class="label fl" for="inpText">Cümle <span id="charCount">0/70</span></label>
+    <input class="box" id="inpText" maxlength="70" placeholder="Örn: Yazdığı her mesaja topluca gülme emojisi atmak" autocomplete="off">
+
+    <div class="grid2" style="margin-top:12px">
+      <div>
+        <span class="label fl" style="margin-top:0">Bu davranış</span>
+        <div class="seg">
+          <label><input type="radio" name="kind" value="b" checked>Zorbalık</label>
+          <label><input type="radio" name="kind" value="n">Zorbalık değil</label>
+        </div>
+      </div>
+      <div id="catWrap">
+        <label class="label fl" style="margin-top:0" for="inpCat">Zorbalık türü</label>
+        <select class="box" id="inpCat">
+          <option>Fiziksel</option><option>Sözel</option><option>Sosyal</option><option>Siber</option>
+        </select>
+      </div>
+    </div>
+
+    <label class="label fl" for="inpExpl">Açıklama · isteğe bağlı, hata yapılınca gösterilir</label>
+    <input class="box" id="inpExpl" maxlength="140" placeholder="Neden zorbalık, ya da neden değil?" autocomplete="off">
+
+    <div class="row" style="margin-top:14px">
+      <button class="btn red small" id="btnAdd">+ Listeye ekle</button>
+      <span id="addMsg"></span>
+    </div>
+
+    <label class="check"><input type="checkbox" id="chkDefault" checked><span>Hazır cümleleri de kullan (<span id="defCount"></span> cümle)</span></label>
+    <div class="err" id="listErr"></div>
+
+    <h3>Eklediğim cümleler · <span id="customCount">0</span></h3>
+    <div id="customList"></div>
+
+    <div class="row" style="margin-top:18px">
+      <button class="btn small" id="btnExport">Dışa aktar (.json)</button>
+      <button class="btn small" id="btnImport">İçe aktar</button>
+      <input type="file" id="fileImport" accept=".json,application/json" hidden>
+      <span class="grow"></span>
+      <button class="btn small ghost" id="btnClearAll" style="color:var(--red);border-color:var(--red)">Tümünü sil</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ==========================================================
+   İÇERİK
+   MEB il müdürlüklerinin akran zorbalığı farkındalık
+   materyallerindeki tanım ve örnekler temel alınmıştır.
+   Biçim: [metin, açıklama, zorluk]  (1 = açık, 2 = ince ayrım)
+   ========================================================== */
+const RAW = {
+  Fiziksel: [
+    ["Teneffüste her gün onu itip düşürmek","Tekrar tekrar itmek fiziksel zorbalıktır.",1],
+    ["Koridorda bilerek çelme takmak","Bilerek çelme takmak fiziksel zorbalıktır.",1],
+    ["Çantasını alıp çöpe atmak","Birinin eşyasına zarar vermek fiziksel zorbalıktır.",1],
+    ["Kalemlerini kırıp defterini yırtmak","Eşyalara bilerek zarar vermek fiziksel zorbalıktır.",1],
+    ["Kendinden küçük öğrenciye tekme atmak","Güç dengesizliği ve fiziksel saldırı: zorbalık.",1],
+    ["Ensesine sürekli tokat atıp gülmek","“Şaka” gibi görünse de tekrarlayan vurma zorbalıktır.",1],
+    ["Sırasına her gün sakız yapıştırmak","Eşyasına tekrar tekrar zarar vermek zorbalıktır.",1],
+    ["Kantin sırasında onu her gün itip öne geçmek","Gücünü kullanarak birini sürekli itmek zorbalıktır.",1],
+    ["Merdivende arkasından bilerek itmek","Bilerek itmek hem zorbalık hem de tehlikelidir.",1],
+    ["Beslenmesini elinden alıp yere dökmek","Eşyasını alıp zarar vermek fiziksel zorbalıktır.",1],
+    ["Saçını çekip ağlayınca gülmek","Canını yakıp eğlenmek fiziksel zorbalıktır.",1],
+    ["Tuvalete kilitleyip kapıyı tutmak","Birini zorla bir yerde tutmak fiziksel zorbalıktır.",1],
+    ["Üstüne bilerek su döküp herkese göstermek","Hem fiziksel hem de utandırmaya yönelik zorbalıktır.",1],
+    ["Gözlüğünü alıp ulaşamayacağı yere koymak","Eşyasını alıp onu çaresiz bırakmak zorbalıktır.",1],
+    ["Bisikletinin lastiğini her gün indirmek","Eşyasına tekrar tekrar zarar vermek zorbalıktır.",1],
+    ["Grupça etrafını sarıp geçmesine izin vermemek","Kalabalıkla sıkıştırmak güç dengesizliği yaratır, zorbalıktır.",1],
+    ["Defterini karalayıp geri vermek","Eşyasına bilerek zarar vermek zorbalıktır.",1],
+    ["Servis koltuğundan onu her gün zorla kaldırmak","Her gün güç kullanarak birini yerinden etmek zorbalıktır.",2],
+    ["Montunu saklayıp üşüyerek eve gitmesine gülmek","Eşyasını saklayıp zor durumda bırakmak zorbalıktır.",2],
+    ["Beden dersinde topu bilerek hep onun yüzüne atmak","“Oyun” görüntüsü altında bilerek tekrar tekrar vurmak zorbalıktır.",2],
+    ["Her gün “ödünç” deyip harçlığını geri vermemek","Gücünü kullanarak her gün birinin parasını almak zorbalıktır.",2],
+    ["İstemediği halde her gün “oyun” diye onu güreşe zorlamak","Karşı taraf istemiyorsa bu oyun değil, zorbalıktır.",2],
+    ["Ayakkabı bağcıklarını birbirine bağlayıp düşmesini izlemek","Bilerek düşmesine neden olmak fiziksel zorbalıktır.",2],
+    ["Telefonunu elinden kapıp vermeden kaçmak","Eşyasını zorla alıp vermemek zorbalıktır.",2],
+  ],
+  Sözel: [
+    ["Kilosu yüzünden ona sürekli lakap takmak","İsim/lakap takmak sözel zorbalıktır.",1],
+    ["Konuşma şekliyle dalga geçip taklit etmek","Taklit edip alay etmek sözel zorbalıktır.",1],
+    ["Ailesi hakkında aşağılayıcı sözler söylemek","Kişiye ya da ailesine yönelik aşağılama sözel zorbalıktır.",1],
+    ["Sınıfın önünde onu küçük düşürmek","Utandırmak ve küçük düşürmek sözel zorbalıktır.",1],
+    ["“Teneffüste görürsün sen!” diye tehdit etmek","Tehdit etmek sözel zorbalıktır.",1],
+    ["Gözlüğü yüzünden her gün alay etmek","Görünüşle tekrar tekrar alay etmek sözel zorbalıktır.",1],
+    ["Kıyafetleri yüzünden ona hakaret etmek","Hakaret etmek sözel zorbalıktır.",1],
+    ["Boyu kısa diye ona her gün “cüce” demek","Fiziksel özellik üzerinden lakap takmak zorbalıktır.",1],
+    ["Notu düşük diye ona “aptal” diye seslenmek","Aşağılayıcı sözler sözel zorbalıktır.",1],
+    ["Kekelemesiyle alay edip taklit etmek","Birinin zorlandığı bir şeyle alay etmek zorbalıktır.",1],
+    ["Ailesinin mesleğiyle dalga geçmek","Ailesine yönelik alay sözel zorbalıktır.",1],
+    ["Geldiği şehirle sürekli alay etmek","Kökeni üzerinden tekrar tekrar alay etmek zorbalıktır.",1],
+    ["Sivilceleri yüzünden ona sürekli takılmak","Görünüşle sürekli alay etmek sözel zorbalıktır.",1],
+    ["Yanından her geçişte iğneleyici laf atmak","Laf ile sataşmak sözel zorbalıktır.",1],
+    ["Engelli kardeşiyle alay etmek","Ailesine ve bir engel durumuna yönelik alay ağır bir zorbalıktır.",1],
+    ["Kıyafeti eski diye ona “fakir” diye bağırmak","Ekonomik durum üzerinden aşağılamak zorbalıktır.",1],
+    ["Beden dersinde ona “beceriksiz” diye bağırmak","Küçük düşürücü sözler sözel zorbalıktır.",1],
+    ["Ona her gün “kimse seni sevmiyor” demek","Tekrarlanan kırıcı sözler sözel zorbalıktır.",1],
+    ["“Söylersen daha kötü olur” diye onu susturmak","Tehdit ederek susturmak zorbalıktır.",1],
+    ["Sınavda ağladığı için ona “sulu göz” lakabı takmak","Lakap takıp alay etmek sözel zorbalıktır.",1],
+    ["“Şaka yapıyoruz” deyip her gün aynı lakabı söylemek","Karşı taraf gülmüyorsa ve tekrar ediyorsa bu şaka değil, zorbalıktır.",2],
+    ["Her söz aldığında sınıfça “ööööh” diye bağırmak","Topluca alay etmek, kişiyi susturmaya yönelik zorbalıktır.",2],
+    ["Yeni gelen öğrenciye her gün “buraya ait değilsin” demek","Tekrarlanan dışlayıcı sözler zorbalıktır.",2],
+    ["Ondan korktuğu için ödevlerini ona zorla yaptırmak","Korkutarak birini zorlamak zorbalıktır.",2],
+    ["Okurken takıldığı kelimeleri sınıfça tekrar etmek","Topluca alay etmek sözel zorbalıktır.",2],
+    ["“Seninle konuşan da senin gibi olur” demek","Aşağılayıp başkalarını uzaklaştıran sözler zorbalıktır.",2],
+    ["Yeni saç kesimiyle haftalarca alay etmek","Haftalarca süren alay, tekrarlayan sözel zorbalıktır.",2],
+  ],
+  Sosyal: [
+    ["“Onunla kimse konuşmasın!” diye sınıfa söylemek","Birini bilerek yalnızlaştırmak sosyal zorbalıktır.",1],
+    ["Hakkında yalan dedikodu yaymak","Dedikodu yaymak sosyal (ilişkisel) zorbalıktır.",1],
+    ["Onu bilerek hiçbir oyuna almamak","Oyuna almamak, dışlamak sosyal zorbalıktır.",1],
+    ["Yanına oturunca herkesin kalkıp gitmesi","Topluca dışlamak sosyal zorbalıktır.",1],
+    ["Arkasından kıs kıs gülüp onu görmezden gelmek","Kıs kıs gülmek ve görmezden gelmek ilişkisel zorbalıktır.",1],
+    ["Grup ödevlerinde onu her seferinde dışarıda bırakmak","Sürekli dışlamak sosyal zorbalıktır.",1],
+    ["Yemekhanede masasına kimsenin oturmasına izin vermemek","Başkalarını yönlendirip birini yalnız bırakmak zorbalıktır.",1],
+    ["Sırrını bütün sınıfa anlatmak","Güveni kullanıp birini utandırmak sosyal zorbalıktır.",1],
+    ["Selam verdiğinde topluca arkasını dönmek","Topluca görmezden gelmek sosyal zorbalıktır.",1],
+    ["Hakkında uydurma hikâyeler yazıp dağıtmak","Yalan yaymak ilişkisel zorbalıktır.",1],
+    ["Hakkında “hırsız” diye asılsız söylenti çıkarmak","İftira ve dedikodu sosyal zorbalıktır.",1],
+    ["Gezide kimsenin onun yanına oturmamasını sağlamak","Planlı dışlama sosyal zorbalıktır.",1],
+    ["Herkese onun “bulaşıcı” olduğunu söylemek","Yalanla birini yalnızlaştırmak zorbalıktır.",1],
+    ["Onu küçük düşürmek için sınıfça plan yapmak","Grupça planlanan aşağılama zorbalıktır.",1],
+    ["Yeni öğrenciyi yalnız bırakmak için anlaşmak","Birlikte karar verip dışlamak sosyal zorbalıktır.",1],
+    ["Takım seçerken hep onu sona bırakıp gülmek","Bilerek ve tekrar tekrar küçük düşürmek zorbalıktır.",2],
+    ["Herkesi davet edip sadece onu çağırmamak, bunu da ona göstermek","Kasıtlı ve gösterişli dışlama sosyal zorbalıktır.",2],
+    ["Arkadaşlarına “onunla takılırsan seni de almayız” demek","Başkalarını tehditle uzaklaştırmak ilişkisel zorbalıktır.",2],
+    ["Konuştuğunda hiç duymamış gibi davranmak","Sürekli görmezden gelmek sosyal zorbalıktır.",2],
+    ["En yakın arkadaşını ondan uzaklaştırmaya çalışmak","Birinin arkadaşlıklarına zarar vermek ilişkisel zorbalıktır.",2],
+    ["Sunum yaparken sınıfça bilerek esneyip gülmek","Topluca küçümsemek sosyal zorbalıktır.",2],
+    ["Kantinde yanına gelince herkesin susup bakması","Topluca dışlayıcı tavır sosyal zorbalıktır.",2],
+    ["Gruba girmek için onu utanç verici şeyler yapmaya zorlamak","Kabul edilme karşılığında aşağılamak zorbalıktır.",2],
+    ["Sınıf fotoğrafında onu bilerek kadrajın dışında bırakmak","Bilerek dışarıda bırakmak sosyal zorbalıktır.",2],
+    ["Doğum günü pastasını sınıfça yemeyi reddetmek","Toplu ret, kişiyi dışlamaya yönelik zorbalıktır.",2],
+  ],
+  Siber: [
+    ["Fotoğrafını izinsiz paylaşıp dalga geçmek","İzinsiz fotoğraf paylaşmak siber zorbalıktır.",1],
+    ["Gece boyunca rahatsız edici mesajlar atmak","Rahatsız edici mesaj göndermek siber zorbalıktır.",1],
+    ["Adına sahte sosyal medya hesabı açmak","Kişiden habersiz hesap açmak siber zorbalıktır.",1],
+    ["Onunla dalga geçmek için mesaj grubu kurmak","Dijital ortamda topluca alay etmek siber zorbalıktır.",1],
+    ["Şifresini ele geçirip hesabından mesaj atmak","Hesabı ele geçirmek siber zorbalıktır.",1],
+    ["Paylaşımlarının altına toplu hakaret yazmak","Sosyal medyada hakaret etmek siber zorbalıktır.",1],
+    ["Videosunu kesip gülünç hale getirip yaymak","Kişiyi küçük düşüren içerik yaymak siber zorbalıktır.",1],
+    ["Fotoğrafına çirkin filtre koyup paylaşmak","Alay etmek için fotoğrafını değiştirip yaymak zorbalıktır.",1],
+    ["Özelden yazdığı mesajı herkese göstermek","Özel mesajı ifşa etmek siber zorbalıktır.",1],
+    ["Gizli hesaptan ona hakaret mesajları göndermek","Kimliğini gizleyerek hakaret etmek siber zorbalıktır.",1],
+    ["Onun hakkında “en çirkin kim?” anketi yapmak","Dijital ortamda aşağılamak siber zorbalıktır.",1],
+    ["Fotoğrafını alay eden yazılarla gruplarda dolaştırmak","Kişiyi aşağılayan içerik yaymak siber zorbalıktır.",1],
+    ["Canlı yayınına girip topluca alay etmek","Dijital ortamda toplu alay siber zorbalıktır.",1],
+    ["Paylaştığı resminin altına aşağılayıcı yorum yazmak","Aşağılayıcı yorumlar siber zorbalıktır.",1],
+    ["Sesli mesajını değiştirip gülünç hale getirmek","Kişiyi gülünç duruma düşürecek içerik üretmek siber zorbalıktır.",1],
+    ["Sınıf grubunda yalnızca onun mesajlarını cevapsız bırakmak","Dijital ortamda bilerek görmezden gelmek de dışlamadır.",2],
+    ["Kötü çıktığı fotoğrafını “komik” diye hikâyede paylaşmak","İzin almadan, utandıracak paylaşım siber zorbalıktır.",2],
+    ["Ağladığı anı videoya çekip gruba atmak","Birinin zor anını yaymak siber zorbalıktır.",2],
+    ["Oyunda ona sürekli küfürlü, tehditkâr mesaj göndermek","Oyunlarda da tekrarlanan tehdit ve küfür siber zorbalıktır.",2],
+    ["Yanlış cevabının ekran görüntüsünü tüm okula yaymak","Küçük düşürmek için ekran görüntüsü yaymak zorbalıktır.",2],
+    ["Onu sınıf grubundan atıp bir daha eklememek","Dijital gruptan bilerek dışlamak zorbalıktır.",2],
+    ["Oyunda onu takımdan atıp “istenmiyorsun” yazmak","Çevrim içi oyunda tekrar tekrar dışlamak zorbalıktır.",2],
+    ["Telefon numarasını izinsiz gruplara dağıtmak","Kişisel bilgiyi izinsiz yaymak siber zorbalıktır.",2],
+    ["Engellediği halde başka hesaplardan yazmaya devam etmek","Engellendikten sonra rahatsız etmeye devam etmek zorbalıktır.",2],
+    ["Her paylaşımına sınıfça kusma emojisi atmak","Emojiyle de olsa toplu aşağılama siber zorbalıktır.",2],
+    ["Onun adına sahte mesaj ekran görüntüsü üretmek","Sahte içerikle birini zor durumda bırakmak zorbalıktır.",2],
+    ["Yapay zekâyla sahte görüntüsünü üretip yaymak","Sahte görüntüyle birini aşağılamak ağır bir siber zorbalıktır.",2],
+  ],
+  "Zorbalık değil": [
+    ["Yeni gelen öğrenciyi masamıza davet etmek","Bu kapsayıcı ve olumlu bir davranış.",1],
+    ["Düşen arkadaşının kalkmasına yardım etmek","Yardım etmek zorbalığın tam tersidir.",1],
+    ["Teneffüste birlikte top oynamak","Birlikte oyun oynamak olumlu bir davranış.",1],
+    ["Arkadaşının doğum gününü kutlamak","Nazik ve olumlu bir davranış.",1],
+    ["Zorlanan arkadaşına konuyu anlatmak","Yardımlaşmak olumlu bir davranış.",1],
+    ["Kalemini unutan arkadaşına kalem vermek","Paylaşmak olumlu bir davranış.",1],
+    ["Grup ödevinde görevleri adil paylaşmak","Adil iş bölümü olumlu bir davranış.",1],
+    ["Yalnız oturan birine “Bize katılır mısın?” demek","Birini dahil etmek zorbalığı önler.",1],
+    ["Arkadaşının resmini beğendiğini söylemek","Takdir etmek olumlu bir davranış.",1],
+    ["Zorbalık gördüğünde öğretmene haber vermek","Bu ispiyonculuk değil, birini korumaktır.",1],
+    ["Hata yapınca “Özür dilerim” demek","Özür dilemek olumlu bir davranış.",1],
+    ["Maç bitince rakip takımı tebrik etmek","Centilmenlik olumlu bir davranış.",1],
+    ["Fotoğraf paylaşmadan önce arkadaşından izin almak","İzin istemek doğru dijital davranıştır.",1],
+    ["Sınıf grubunda ödev tarihini hatırlatmak","Yardımcı bir mesaj, zorbalık değil.",1],
+    ["Hasta arkadaşına geçmiş olsun mesajı atmak","Nazik bir mesaj, zorbalık değil.",1],
+    ["Farklı düşündüğünü kibarca söylemek","Saygılı bir şekilde fikir belirtmek zorbalık değildir.",1],
+    ["Beslenmesini unutan arkadaşıyla yemeğini paylaşmak","Paylaşmak olumlu bir davranış.",1],
+    ["Bulduğu kalemi sahibine geri vermek","Dürüstlük olumlu bir davranış.",1],
+    ["Yeni öğrenciye okulu gezdirmek","Yeni gelene yardım etmek olumlu bir davranış.",1],
+    ["Sunumu biten arkadaşını alkışlamak","Destek olmak olumlu bir davranış.",1],
+    ["Üzgün görünen arkadaşına “İyi misin?” diye sormak","İlgi göstermek olumlu bir davranış.",1],
+    ["Kantinde sırasını bekleyip öne geçmemek","Kurallara uymak olumlu bir davranış.",1],
+    ["Yardım eden arkadaşına teşekkür etmek","Teşekkür etmek olumlu bir davranış.",1],
+    ["Arkadaşının başarısını tebrik etmek","Tebrik etmek olumlu bir davranış.",1],
+    ["Gezide yalnız kalan biriyle oturmak","Birini yalnız bırakmamak olumlu bir davranış.",1],
+    ["Derse gelemeyen arkadaşına notlarını göndermek","Yardımlaşmak olumlu bir davranış.",1],
+    ["Oyuna yeni başlayan birine kuralları anlatmak","Birini oyuna dahil etmek olumlu bir davranış.",1],
+    ["Başka şehirden gelen arkadaşına şehrini sormak","Merak ve ilgi göstermek olumlu bir davranış.",1],
+    ["Herkese söz hakkı vererek karar almak","Herkesi dahil etmek olumlu bir davranış.",1],
+    ["Arkadaşına “Seninle oynamak çok eğlenceli” demek","Güzel bir söz, zorbalık değil.",1],
+    ["Arkadaşının paylaşımına nazik bir yorum yazmak","Nazik yorum olumlu bir dijital davranıştır.",1],
+    ["Sınıf panosunu birlikte süslemek","Birlikte çalışmak olumlu bir davranış.",1],
+    ["Kaybettiğinde rakibinin elini sıkmak","Centilmenlik olumlu bir davranış.",1],
+    ["Soru soran arkadaşına sabırla cevap vermek","Yardımcı olmak olumlu bir davranış.",1],
+    ["Dağılan kitaplarını toplamasına yardım etmek","Yardım etmek olumlu bir davranış.",1],
+    ["Tartışmada sözünü kesmeden dinlemek","Saygılı dinlemek olumlu bir davranış.",1],
+    ["Okul kulübüne yeni üyeleri davet etmek","Kapsayıcı olmak olumlu bir davranış.",1],
+    ["Sınavı kötü geçen arkadaşını teselli etmek","Destek olmak olumlu bir davranış.",1],
+    ["Koltuk değnekli arkadaşına kapıyı tutmak","Nezaket olumlu bir davranış.",1],
+    ["Tahtayı silmek için öğretmene gönüllü olmak","Yardımseverlik olumlu bir davranış.",1],
+    ["Maçta bir kez kural yüzünden tartışmak","Tek seferlik, eşit güçte bir anlaşmazlık zorbalık değil, çatışmadır.",2],
+    ["Tartışan iki arkadaşın sonra konuşup barışması","Çatışmayı konuşarak çözmek sağlıklı bir davranıştır.",2],
+    ["Doğum günüme sadece en yakın üç arkadaşımı çağırmak","Kimseyi aşağılamadan küçük bir davet yapmak dışlama değildir.",2],
+    ["Koşarken yanlışlıkla çarpıp hemen özür dilemek","Kasıt yoksa zorbalık değildir.",2],
+    ["İki arkadaşın birlikte gülerek şakalaşması","İki taraf da eğleniyor ve kırıcı değilse zorbalık değildir.",2],
+    ["Arkadaşımın oyunda beni yenmesi","Oyunda kaybetmek zorbalık değildir.",2],
+    ["Hoşuma gitmeyen şakaya “Yapma, hoşlanmıyorum” demek","Sınır koymak sağlıklı bir davranıştır.",2],
+    ["Rahatsız edici mesajın ekran görüntüsünü alıp engellemek","Siber zorbalıkla doğru başa çıkma yolu budur.",2],
+    ["Sınıf başkanlığı seçiminde başka adaya oy vermek","Seçim yapmak birine zarar vermek değildir.",2],
+    ["Öğretmenin ödevini getirmeyen öğrenciyi uyarması","Öğretmen görevini yapıyor; bu akran zorbalığı değildir.",2],
+    ["Kavga edenleri ayırıp öğretmene götürmek","Zorbalığa karşı durmak doğru bir davranıştır.",2],
+    ["Bir maçta takıma seçilmemek","Tek seferlik ve kasıtsız bir durum zorbalık değildir.",2],
+    ["Arkadaşına “Bugün biraz yalnız kalmak istiyorum” demek","Kendi sınırını kibarca söylemek dışlama değildir.",2],
+    ["Kaptanın en iyi kaleciyi kaleye koyması","Oyunun gereği olan adil bir karar zorbalık değildir.",2],
+    ["Grup mesajını geç görüp geç cevap vermek","Kasıt yoksa zorbalık değildir.",2],
+    ["Arkadaşının yanlış cevabını kibarca düzeltmek","Kırmadan düzeltmek yardımdır, zorbalık değildir.",2],
+    ["Koro seçmelerinde seçilmemek","Adil bir değerlendirme zorbalık değildir.",2],
+    ["Yakın arkadaşının başka biriyle de arkadaş olması","Arkadaşlarının başka arkadaşları olabilir; bu dışlama değildir.",2],
+    ["Ödevini kopyalamak isteyene izin vermemek","“Hayır” demek zorbalık değildir.",2],
+    ["Oyunda topun yanlışlıkla birine çarpması","Kasıtsız bir kaza zorbalık değildir.",2],
+    ["Bir kez sesini yükseltip hemen özür dilemek","Tekrarlamayan ve telafi edilen bir an zorbalık değildir.",2],
+    ["Arkadaşının izniyle komik fotoğrafını paylaşmak","İzin alındıysa ve kimseyi kırmıyorsa zorbalık değildir.",2],
+    ["Grup ödevinde çalışmayan arkadaşa “Sen de katkı ver” demek","Kibarca sorumluluk istemek zorbalık değildir.",2],
+    ["Hakemlik yapan arkadaşın faul vermesi","Kurala göre karar vermek zorbalık değildir.",2],
+    ["Sınıf grubu için herkesle ortak kurallar belirlemek","Birlikte kural koymak olumlu bir davranıştır.",2],
+    ["Satranç kulübünde rakibini yenmek","Adil bir oyunda kazanmak zorbalık değildir.",2],
+    ["Arkadaşının resmine kırmadan öneri vermek","Yapıcı geri bildirim zorbalık değildir.",2],
+    ["Zorbalık yapana “Bu doğru değil, bırak onu” demek","Bu, zorbalığa karşı durmaktır.",2],
+    ["Kendisini rahatsız eden kişiyi sosyal medyada engellemek","Kendini korumak zorbalık değildir.",2],
+    ["Tartışma büyümesin diye ortamdan sakince ayrılmak","Sakin kalmak sağlıklı bir davranıştır.",2],
+    ["Oyunda yenilince “Rövanş ister misin?” demek","Sportmenlik olumlu bir davranış.",2],
+    ["Öne geçmeye çalışana “Sıra bende” diye hatırlatmak","Hakkını kibarca savunmak zorbalık değildir.",2],
+    ["Sınavda kopya isteyen arkadaşa kopya vermemek","Kurala uymak zorbalık değildir.",2],
+    ["Arkadaş grubunun o gün başka bir oyun seçmesi","Ortak bir tercih kimseyi hedef almıyorsa zorbalık değildir.",2],
+    ["Arkadaşını herkesin önünde değil, özelden uyarmak","Kırmadan uyarmak saygılı bir davranıştır.",2],
+  ]
+};
+const DEFAULT_ITEMS = [];
+for (const [k, list] of Object.entries(RAW)){
+  for (const [t, a, z] of list) DEFAULT_ITEMS.push({ t, a, z, k, b: k === "Zorbalık değil" ? 0 : 1 });
+}
+const CATS = ["Fiziksel","Sözel","Sosyal","Siber"];
+
+/* ==========================================================
+   DEPOLAMA
+   ========================================================== */
+const LS_CUSTOM = "durde.customList.v1";
+const LS_SETTINGS = "durde.settings.v1";
+const SS_RANK = "durde.rank.v1";
+const store = {
+  get(k, fb, s = localStorage){ try{ const v = s.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } },
+  set(k, v, s = localStorage){ try{ s.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+};
+let customItems = store.get(LS_CUSTOM, []);
+if (!Array.isArray(customItems)) customItems = [];
+customItems.forEach(c => { if (c.k === "Sosyal (İlişkisel)") c.k = "Sosyal"; }); // eski sürüm uyumu
+let settings = Object.assign({ useDefault:true, sound:true }, store.get(LS_SETTINGS, {}));
+let ranking = store.get(SS_RANK, [], sessionStorage);
+if (!Array.isArray(ranking)) ranking = [];
+const saveCustom = () => store.set(LS_CUSTOM, customItems);
+const saveSettings = () => store.set(LS_SETTINGS, settings);
+const saveRank = () => store.set(SS_RANK, ranking, sessionStorage);
+const keyOf = t => t.trim().toLocaleLowerCase("tr");
+
+/* ==========================================================
+   SES
+   ========================================================== */
+let actx = null;
+function beep(freq, dur, type = "sine", vol = 0.12, slideTo = null){
+  if (!settings.sound) return;
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.value = freq;
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  }catch(e){}
+}
+const sfx = {
+  shoot(){ beep(300, .07, "square", .04, 180); },
+  good(){ beep(140, .09, "square", .12, 70); setTimeout(()=>beep(660,.12,"triangle",.1,990),60); },
+  pass(){ beep(700, .07, "sine", .06, 900); },
+  bad(){ beep(200, .3, "sawtooth", .09, 90); },
+  level(){ [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,.12,"triangle",.1),i*90)); },
+  over(){ [392,330,262].forEach((f,i)=>setTimeout(()=>beep(f,.25,"triangle",.1),i*180)); },
+  win(){ [523,659,784,1046,1318].forEach((f,i)=>setTimeout(()=>beep(f,.14,"triangle",.1),i*100)); }
+};
+
+/* ==========================================================
+   CANVAS
+   ========================================================== */
+const SANS = '"Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif';
+const MONO = 'ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace';
+const BLACK = '"Arial Black", "Segoe UI Black", "Helvetica Neue", Arial, sans-serif';
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1, L = {};
+let boardTex = null;
+let game = null;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const minSide = Math.min(W, H), narrow = W < 600;
+  L = {
+    narrow,
+    font: Math.round(clamp(minSide / 34, 15, 24)),
+    noteW: Math.round(clamp(narrow ? W * 0.8 : W * 0.29, 200, 380)),
+    pad: Math.round(clamp(minSide / 50, 12, 18)),
+    stampW: Math.round(clamp(W / 11, 70, 104)),
+    trayH: Math.round(clamp(H * 0.13, 70, 110)),
+    topSafe: 74
+  };
+  L.lineH = Math.round(L.font * 1.3);
+  L.groundY = H - L.trayH;
+  makeBoardTexture();
+  if (game){ game.notes.forEach(measureNote); game.lx = clamp(game.lx, L.stampW/2, W - L.stampW/2); }
+}
+
+function makeBoardTexture(){
+  boardTex = document.createElement("canvas");
+  boardTex.width = Math.round(W * DPR); boardTex.height = Math.round(H * DPR);
+  const c = boardTex.getContext("2d"); c.scale(DPR, DPR);
+  // tahta
+  const g = c.createRadialGradient(W*0.45, H*0.35, 0, W*0.5, H*0.5, Math.max(W, H) * 0.8);
+  g.addColorStop(0, "#2a4236"); g.addColorStop(1, "#18271f");
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // silinmiş tebeşir lekeleri
+  for (let i = 0; i < 14; i++){
+    const x = Math.random() * W, y = Math.random() * L.groundY, r = rand(80, 260);
+    const s = c.createRadialGradient(x, y, 0, x, y, r);
+    s.addColorStop(0, "rgba(240,240,225,0.045)"); s.addColorStop(1, "rgba(240,240,225,0)");
+    c.fillStyle = s; c.beginPath(); c.ellipse(x, y, r * 1.6, r * 0.55, rand(-0.3, 0.3), 0, Math.PI * 2); c.fill();
+  }
+  // silgi izleri
+  c.strokeStyle = "rgba(240,240,225,0.035)";
+  for (let i = 0; i < 8; i++){
+    c.lineWidth = rand(30, 60); c.lineCap = "round"; c.beginPath();
+    const y = rand(L.topSafe, L.groundY - 40), x = rand(-100, W);
+    c.moveTo(x, y); c.bezierCurveTo(x + 150, y - 30, x + 300, y + 30, x + rand(300, 600), y + rand(-20, 20)); c.stroke();
+  }
+  // toz
+  const n = Math.round(W * H / 55);
+  for (let i = 0; i < n; i++){
+    c.fillStyle = `rgba(255,255,240,${rand(0.015, 0.07)})`;
+    c.fillRect(Math.random() * W, Math.random() * L.groundY, rand(0.6, 1.8), rand(0.6, 1.8));
+  }
+  // tebeşir köşe notu
+  c.save(); c.globalAlpha = 0.18; c.fillStyle = "#f2efe4";
+  c.font = `italic ${Math.round(clamp(W/60, 13, 20))}px Georgia, serif`; c.textAlign = "right";
+  c.fillText("Zorbalığa sessiz kalma.", W - 24, L.groundY - 22);
+  c.restore();
+  // tebeşirlik (ahşap)
+  const ty = L.groundY;
+  c.fillStyle = "#5c3c22"; c.fillRect(0, ty, W, H - ty);
+  const wg = c.createLinearGradient(0, ty, 0, ty + 18);
+  wg.addColorStop(0, "#9a6a40"); wg.addColorStop(1, "#6e4828");
+  c.fillStyle = wg; c.fillRect(0, ty, W, 18);
+  c.fillStyle = "rgba(0,0,0,.35)"; c.fillRect(0, ty + 18, W, 3);
+  c.strokeStyle = "rgba(0,0,0,.12)"; c.lineWidth = 1;
+  for (let i = 0; i < 9; i++){ const y = ty + 24 + i * (H - ty - 24) / 9; c.beginPath(); c.moveTo(0, y); for (let x = 0; x <= W; x += 40) c.lineTo(x, y + Math.sin(x * 0.01 + i) * 2); c.stroke(); }
+  // tebeşir parçaları
+  const chalks = [["#f4f1e6", 0.12], ["#f3c9c9", 0.2], ["#c9ddf3", 0.84], ["#f4f1e6", 0.9]];
+  for (const [col, fx] of chalks){
+    c.save(); c.translate(W * fx, ty + 9); c.rotate(rand(-0.08, 0.08));
+    c.fillStyle = col; c.fillRect(-22, -5, 44, 10); c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(-22, 2, 44, 3);
+    c.restore();
+  }
+}
+
+function wrapText(text, maxW){
+  ctx.font = `700 ${L.font}px ${SANS}`;
+  const words = text.split(/\s+/), lines = []; let cur = "";
+  for (const w of words){
+    const test = cur ? cur + " " + w : w;
+    if (ctx.measureText(test).width <= maxW || !cur) cur = test; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function measureNote(n){
+  n.w = L.noteW;
+  n.lines = wrapText(n.item.t, n.w - L.pad * 2 - 14);
+  n.h = n.lines.length * L.lineH + L.pad * 2 + 6;
+  n.x = clamp(n.x, 10, W - n.w - 10);
+}
+
+/* ==========================================================
+   OYUN
+   ========================================================== */
+let playerName = "";
+let pointerX = null;
+let allowLeave = false;
+const keys = {};
+
+function buildDecks(){
+  const seen = new Set(), bully = [], safe = [];
+  const pool = (settings.useDefault ? DEFAULT_ITEMS : []).concat(customItems.map(c => ({ t:c.t, b:c.b ? 1 : 0, k:c.k, a:c.a, z:1, custom:true })));
+  for (const it of pool){ const k = keyOf(it.t); if (seen.has(k)) continue; seen.add(k); (it.b ? bully : safe).push(it); }
+  return { bully, safe };
+}
+
+function newGame(){
+  game = {
+    score:0, lives:3, level:1, decisions:0, hitsGood:0, passGood:0, errors:0, streak:0, bestStreak:0,
+    notes:[], dying:[], shots:[], parts:[], floats:[], banner:null,
+    spawnT:0.6, cooldown:0, slow:0, flash:0, shake:0, lx:W/2,
+    mistakes:[], decks:buildDecks(), used:new Set(),
+    over:false, paused:false, finishedAll:false
+  };
+  game.total = game.decks.bully.length + game.decks.safe.length;
+  updateHUD();
+}
+
+/* Aynı oyunda hiçbir cümle iki kez gelmez */
+function pickItem(){
+  const g = game;
+  const remB = g.decks.bully.filter(i => !g.used.has(keyOf(i.t)));
+  const remS = g.decks.safe.filter(i => !g.used.has(keyOf(i.t)));
+  if (!remB.length && !remS.length) return null;
+  let pB = remB.length / (remB.length + remS.length);
+  if (remB.length && remS.length) pB = clamp(pB, 0.4, 0.66);
+  let pool = Math.random() < pB ? remB : remS;
+  if (!pool.length) pool = remB.length ? remB : remS;
+  let cand = g.level >= 3 ? pool : pool.filter(i => i.z === 1);
+  if (!cand.length) cand = pool;
+  const it = cand[Math.floor(Math.random() * cand.length)];
+  g.used.add(keyOf(it.t));
+  return it;
+}
+
+function levelParams(lv){
+  const travel = L.groundY - L.topSafe;
+  const secs = Math.max(4.2, 10 - (lv - 1) * 0.6);
+  return {
+    speed: travel / secs,
+    interval: Math.max(1.2, 3.1 - (lv - 1) * 0.2),
+    maxActive: Math.min(L.narrow ? 3 : 4, (L.narrow ? 1 : 2) + Math.floor((lv + 1) / 3))
+  };
+}
+
+const PAPERS = ["#fbf7ea","#fbf7ea","#fdf9ef","#fff3a8","#f6f1e1"];
+function spawnNote(){
+  const item = pickItem();
+  if (!item) return false;
+  const n = { item, x:0, y:0, w:0, h:0, lines:[], vy:0, rot:rand(-0.05, 0.05), sway:rand(0, 6.28), paper:PAPERS[Math.floor(Math.random()*PAPERS.length)], tape:rand(-0.15, 0.15) };
+  measureNote(n);
+  let best = 10, bestD = -1;
+  for (let i = 0; i < 14; i++){
+    const x = rand(10, Math.max(10, W - n.w - 10)); let minD = 1e9;
+    for (const o of game.notes){ if (o.y < H * 0.5) minD = Math.min(minD, Math.abs((o.x + o.w/2) - (x + n.w/2))); }
+    if (minD > bestD){ bestD = minD; best = x; }
+  }
+  n.x = best; n.y = L.topSafe - n.h - 16;
+  n.vy = levelParams(game.level).speed * rand(0.92, 1.08);
+  game.notes.push(n);
+  return true;
+}
+
+/* Girdi */
+canvas.addEventListener("pointermove", e => { pointerX = e.clientX; });
+canvas.addEventListener("pointerdown", e => {
+  if (!game || game.over || game.paused) return;
+  e.preventDefault();
+  pointerX = e.clientX;
+  game.lx = clamp(e.clientX, L.stampW/2, W - L.stampW/2);
+  shoot();
+});
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+window.addEventListener("keydown", e => {
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (["INPUT","TEXTAREA","SELECT"].includes(tag)) return;
+  keys[e.key] = true;
+  if (!game || game.over) return;
+  if (e.key === " " || e.key === "ArrowUp"){ e.preventDefault(); if (!game.paused) shoot(); }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") pointerX = null;
+});
+window.addEventListener("keyup", e => { keys[e.key] = false; });
+
+function shoot(){
+  if (game.cooldown > 0) return;
+  game.cooldown = 0.22;
+  game.shots.push({ x: game.lx, y: L.groundY - 30, r: clamp(L.font * 0.95, 15, 22), rot: rand(-0.4, 0.4) });
+  sfx.shoot();
+}
+
+function decide(n, hit){
+  const g = game, it = n.item;
+  g.decisions++;
+  const cx = n.x + n.w/2, cy = n.y + n.h/2;
+  if (hit && it.b){
+    const pts = 10 * g.level + Math.min(g.streak, 10) * 2;
+    g.score += pts; g.hitsGood++; g.streak++;
+    g.dying.push({ n, t:0, kind:"stamp" });
+    inkSplat(cx, cy, 16);
+    floatText(cx, cy - n.h/2 - 8, `+${pts}`, "#ffe58a", 1.35);
+    floatText(cx, cy - n.h/2 + L.font * 1.1, it.k.toUpperCase(), "#f2efe4", 0.75, true);
+    sfx.good();
+  } else if (!hit && !it.b){
+    g.score += 3 * g.level; g.passGood++; g.streak++;
+    g.dying.push({ n, t:0, kind:"pass" });
+    floatText(cx, L.groundY - 26, "✓ zorbalık değil", "#a8e6b8", 0.95);
+    sfx.pass();
+  } else {
+    g.errors++; g.streak = 0; g.lives--;
+    g.mistakes.push({ item: it, type: hit ? "hit" : "miss" });
+    g.slow = 1.6; g.flash = 0.45; g.shake = 0.3;
+    g.dying.push({ n, t:0, kind: hit ? "wrong" : "miss" });
+    showToast(
+      hit ? "Bu zorbalık değildi" : "Bir zorbalığı kaçırdın",
+      `“${it.t}”`,
+      it.a || (it.b ? "Bu bir zorbalık davranışıdır." : "Bu davranış zorbalık değildir."),
+      it.b ? it.k : null
+    );
+    sfx.bad();
+  }
+  g.bestStreak = Math.max(g.bestStreak, g.streak);
+  if (g.lives <= 0){ g.over = true; updateHUD(); setTimeout(() => endGame(false), 800); return; }
+  const newLevel = 1 + Math.floor(g.decisions / 8);
+  if (newLevel > g.level){
+    g.level = newLevel;
+    g.banner = { t:0, text:`Seviye ${g.level}`, sub: g.level === 3 ? "cümleler zorlaşıyor" : "" };
+    sfx.level();
+  }
+  updateHUD();
+}
+
+/* Efektler */
+function inkSplat(x, y, n){
+  for (let i = 0; i < n; i++){
+    const a = rand(0, Math.PI * 2), s = rand(60, 260);
+    game.parts.push({ x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:rand(.35,.7), t:0, c: Math.random() < .75 ? "#c8312b" : "#f2efe4", r:rand(2,5) });
+  }
+}
+function chalkDust(x, y, n){
+  for (let i = 0; i < n; i++){
+    game.parts.push({ x:x+rand(-30,30), y, vx:rand(-60,60), vy:rand(-120,-30), life:rand(.4,.9), t:0, c:"#f2efe4", r:rand(1.5,3.5) });
+  }
+}
+function floatText(x, y, text, color, scale = 1, mono = false){
+  game.floats.push({ x, y, text, color, t:0, life:1.3, scale, mono });
+}
+let toastTimer = 0;
+function showToast(title, quote, expl, cat){
+  const el = document.getElementById("toast");
+  el.querySelector(".t").textContent = title;
+  el.querySelector(".q").textContent = quote;
+  const e = el.querySelector(".e"); e.textContent = expl;
+  if (cat){ const k = document.createElement("span"); k.className = "k"; k.textContent = cat; e.append(" ", k); }
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3900);
+}
+function hideToast(){ clearTimeout(toastTimer); document.getElementById("toast").classList.remove("show"); }
+
+/* Güncelleme */
+function update(dt){
+  const g = game;
+  const ts = g.slow > 0 ? 0.25 : 1;
+  g.slow = Math.max(0, g.slow - dt); g.flash = Math.max(0, g.flash - dt);
+  g.shake = Math.max(0, g.shake - dt); g.cooldown = Math.max(0, g.cooldown - dt);
+  const sdt = dt * ts;
+
+  const half = L.stampW / 2;
+  if (keys["ArrowLeft"]) g.lx -= W * 0.9 * dt;
+  if (keys["ArrowRight"]) g.lx += W * 0.9 * dt;
+  if (pointerX !== null) g.lx += (pointerX - g.lx) * Math.min(1, dt * 18);
+  g.lx = clamp(g.lx, half, W - half);
+
+  if (!g.over){
+    const P = levelParams(g.level);
+    g.spawnT -= sdt;
+    if (g.spawnT <= 0){
+      if (g.notes.length < P.maxActive){
+        if (spawnNote()) g.spawnT = P.interval * rand(0.85, 1.15);
+        else g.spawnT = 0.4;
+      } else g.spawnT = 0.3;
+    }
+    if (!g.notes.length && g.spawnT > 0.5) g.spawnT = 0.5;
+    // Tüm cümleler bitti
+    if (!g.notes.length && g.used.size >= g.total && !g.dying.length){
+      g.over = true; g.finishedAll = true; setTimeout(() => endGame(true), 500);
+    }
+  }
+
+  for (let i = g.notes.length - 1; i >= 0; i--){
+    const n = g.notes[i];
+    n.y += n.vy * sdt; n.sway += dt * 1.6;
+    if (n.y + n.h >= L.groundY + 4 && !g.over){ g.notes.splice(i, 1); decide(n, false); }
+  }
+
+  const sp = H * 1.9;
+  for (let i = g.shots.length - 1; i >= 0; i--){
+    const s = g.shots[i]; s.y -= sp * dt; s.rot += dt * 3;
+    let hit = -1;
+    for (let j = 0; j < g.notes.length; j++){
+      const n = g.notes[j];
+      const nx = clamp(s.x, n.x, n.x + n.w), ny = clamp(s.y, n.y, n.y + n.h);
+      if ((s.x - nx) ** 2 + (s.y - ny) ** 2 <= s.r * s.r){ hit = j; break; }
+    }
+    if (hit >= 0 && !g.over){ const n = g.notes.splice(hit, 1)[0]; g.shots.splice(i, 1); decide(n, true); continue; }
+    if (s.y < -40) g.shots.splice(i, 1);
+  }
+
+  for (let i = g.dying.length - 1; i >= 0; i--){
+    const d = g.dying[i]; d.t += dt;
+    if (d.kind === "pass" || d.kind === "miss"){ if (d.t < 0.05) chalkDust(d.n.x + d.n.w/2, L.groundY, 10); }
+    if (d.t > 0.8) g.dying.splice(i, 1);
+  }
+  for (let i = g.parts.length - 1; i >= 0; i--){
+    const p = g.parts[i]; p.t += dt; p.vy += 500 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.t > p.life) g.parts.splice(i, 1);
+  }
+  for (let i = g.floats.length - 1; i >= 0; i--){
+    const f = g.floats[i]; f.t += dt; f.y -= 34 * dt;
+    if (f.t > f.life) g.floats.splice(i, 1);
+  }
+  if (g.banner){ g.banner.t += dt; if (g.banner.t > 1.8) g.banner = null; }
+}
+
+/* Çizim */
+function rrect(c, x, y, w, h, r){
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+function drawNoteBody(n){
+  const w = n.w, h = n.h;
+  // gölge
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(-w/2 + 4, -h/2 + 6, w, h);
+  // kâğıt
+  ctx.fillStyle = n.paper; ctx.fillRect(-w/2, -h/2, w, h);
+  // çizgiler
+  const sticky = n.paper === "#fff3a8";
+  if (!sticky){
+    ctx.strokeStyle = "rgba(110,150,205,.35)"; ctx.lineWidth = 1;
+    for (let y = -h/2 + L.pad + L.lineH - 3; y < h/2 - 4; y += L.lineH){ ctx.beginPath(); ctx.moveTo(-w/2 + 4, y); ctx.lineTo(w/2 - 4, y); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(224,140,140,.8)"; ctx.beginPath(); ctx.moveTo(-w/2 + 16, -h/2); ctx.lineTo(-w/2 + 16, h/2); ctx.stroke();
+  } else {
+    ctx.fillStyle = "rgba(0,0,0,.05)"; ctx.fillRect(-w/2, h/2 - 6, w, 6);
+  }
+  // bant
+  ctx.save(); ctx.translate(0, -h/2); ctx.rotate(n.tape);
+  ctx.fillStyle = "rgba(232,224,200,.78)"; ctx.fillRect(-34, -9, 68, 18);
+  ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(-34, -9, 68, 4);
+  ctx.restore();
+  // metin
+  ctx.fillStyle = "#1e2a44"; ctx.font = `700 ${L.font}px ${SANS}`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  n.lines.forEach((ln, i) => ctx.fillText(ln, 7, -h/2 + L.pad + 3 + L.lineH * (i + 0.5)));
+}
+
+function drawNote(n){
+  ctx.save();
+  ctx.translate(n.x + n.w/2 + Math.sin(n.sway) * 3, n.y + n.h/2);
+  ctx.rotate(n.rot + Math.sin(n.sway * 0.8) * 0.012);
+  drawNoteBody(n);
+  // tahtaya yaklaşınca uyarı
+  const danger = clamp((n.y + n.h - (L.groundY - H * 0.22)) / (H * 0.22), 0, 1);
+  if (danger > 0){ ctx.strokeStyle = `rgba(242,239,228,${0.2 + danger * 0.6})`; ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeRect(-n.w/2 - 5, -n.h/2 - 5, n.w + 10, n.h + 10); ctx.setLineDash([]); }
+  ctx.restore();
+}
+
+function drawStampMark(text, color, size, rot){
+  ctx.save(); ctx.rotate(rot);
+  ctx.font = `900 ${size}px ${BLACK}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const tw = ctx.measureText(text).width + size * 0.6, th = size * 1.25;
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.globalAlpha *= 0.88;
+  ctx.lineWidth = Math.max(3, size * 0.09); ctx.strokeRect(-tw/2, -th/2, tw, th);
+  ctx.lineWidth = 1.2; ctx.strokeRect(-tw/2 + 5, -th/2 + 5, tw - 10, th - 10);
+  ctx.fillText(text, 0, size * 0.04);
+  ctx.restore();
+}
+
+function drawDying(d){
+  const n = d.n, t = d.t;
+  ctx.save();
+  if (d.kind === "stamp" || d.kind === "wrong"){
+    const k = clamp((t - 0.25) / 0.55, 0, 1);
+    ctx.globalAlpha = 1 - k;
+    ctx.translate(n.x + n.w/2, n.y + n.h/2 + k * 40);
+    ctx.rotate(n.rot + k * (d.kind === "stamp" ? 0.5 : -0.4));
+    ctx.scale(1 - k * 0.35, 1 - k * 0.35);
+    drawNoteBody(n);
+    const pop = t < 0.08 ? 1.5 - t * 6 : 1;
+    ctx.scale(pop, pop);
+    drawStampMark(d.kind === "stamp" ? "DUR" : "HATA", d.kind === "stamp" ? "#c8312b" : "#c9781c", Math.round(L.font * 1.8), -0.18);
+  } else {
+    const k = clamp(t / 0.8, 0, 1);
+    ctx.globalAlpha = 1 - k;
+    ctx.translate(n.x + n.w/2, L.groundY - n.h/2 + k * 20);
+    ctx.rotate(n.rot);
+    drawNoteBody(n);
+    if (d.kind === "miss"){ drawStampMark("KAÇTI", "#c8312b", Math.round(L.font * 1.4), 0.12); }
+  }
+  ctx.restore();
+}
+
+function drawStamp(){
+  const x = game.lx, w = L.stampW, base = L.groundY + 6;
+  const ph = Math.round(w * 0.34);         // kauçuk taban yüksekliği
+  const bodyH = Math.round(w * 0.26);
+  const knobR = Math.round(w * 0.2);
+  // nişan çizgisi (tebeşir)
+  ctx.strokeStyle = "rgba(242,239,228,.16)"; ctx.lineWidth = 2; ctx.setLineDash([4, 12]);
+  ctx.beginPath(); ctx.moveTo(x, base - ph - 6); ctx.lineTo(x, L.topSafe); ctx.stroke(); ctx.setLineDash([]);
+  // kauçuk (üstte, fırlatma yönü)
+  const ry = base - bodyH - ph;
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(x - w/2 + 3, ry + 4, w, ph + bodyH);
+  ctx.fillStyle = "#c8312b"; ctx.fillRect(x - w/2, ry, w, ph);
+  ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(x - w/2, ry, w, 3);
+  ctx.fillStyle = "#fff"; ctx.font = `900 ${Math.round(ph * 0.62)}px ${BLACK}`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("DUR", x, ry + ph/2 + 1);
+  // ahşap gövde
+  const by = ry + ph;
+  const wg = ctx.createLinearGradient(0, by, 0, by + bodyH);
+  wg.addColorStop(0, "#b07a4a"); wg.addColorStop(1, "#7a5232");
+  ctx.fillStyle = wg; ctx.fillRect(x - w/2 - 4, by, w + 8, bodyH);
+  // sap ve topuz (aşağıda, tebeşirlikte)
+  ctx.fillStyle = "#6a4528"; ctx.fillRect(x - w * 0.09, by + bodyH, w * 0.18, Math.max(6, H - (by + bodyH) - knobR * 1.2));
+  ctx.fillStyle = "#8a5d37"; ctx.beginPath(); ctx.arc(x, Math.min(H - knobR * 0.6, by + bodyH + knobR * 1.4), knobR, 0, Math.PI * 2); ctx.fill();
+  // hazır göstergesi
+  if (game.cooldown <= 0){ ctx.fillStyle = "#a8e6b8"; ctx.beginPath(); ctx.arc(x + w/2 - 7, ry + 7, 3, 0, Math.PI * 2); ctx.fill(); }
+}
+
+/* Tahtanın üst ahşap çerçevesi: notlar arkasından çıkar, HUD bunun üstünde durur */
+function drawTopFrame(){
+  const h = L.topSafe - 6;
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "#4a2f1a"); g.addColorStop(1, "#6e4828");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, h);
+  ctx.strokeStyle = "rgba(0,0,0,.14)"; ctx.lineWidth = 1;
+  for (let i = 1; i < 5; i++){ const y = i * h / 5; ctx.beginPath(); ctx.moveTo(0, y); for (let x = 0; x <= W; x += 40) ctx.lineTo(x, y + Math.sin(x * 0.012 + i * 2) * 1.5); ctx.stroke(); }
+  ctx.fillStyle = "#9a6a40"; ctx.fillRect(0, h - 4, W, 4);
+  ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(0, h, W, 5);
+}
+
+function drawShots(){
+  for (const s of game.shots){
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+    ctx.strokeStyle = "#e0473f"; ctx.fillStyle = "rgba(200,49,43,.18)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, s.r - 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#ff6b62"; ctx.font = `900 ${Math.round(s.r * 0.62)}px ${BLACK}`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("DUR", 0, 1);
+    ctx.restore();
+    ctx.fillStyle = "rgba(242,239,228,.15)"; ctx.fillRect(s.x - 1, s.y + s.r + 2, 2, s.r * 1.8);
+  }
+}
+
+function draw(){
+  ctx.save();
+  if (game && game.shake > 0) ctx.translate(rand(-5, 5) * game.shake * 2, rand(-5, 5) * game.shake * 2);
+  if (boardTex) ctx.drawImage(boardTex, 0, 0, W, H);
+  if (game){
+    game.notes.forEach(drawNote);
+    game.dying.forEach(drawDying);
+    drawShots();
+    drawTopFrame();
+    drawStamp();
+    for (const p of game.parts){ ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    for (const f of game.floats){
+      ctx.globalAlpha = 1 - f.t / f.life;
+      ctx.font = f.mono ? `700 ${Math.round(L.font * f.scale)}px ${MONO}` : `900 ${Math.round(L.font * f.scale)}px ${BLACK}`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillText(f.text, f.x + 2, f.y + 2);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+    if (game.banner){
+      const b = game.banner, a = b.t < 0.2 ? b.t / 0.2 : b.t > 1.4 ? 1 - (b.t - 1.4) / 0.4 : 1;
+      ctx.globalAlpha = clamp(a, 0, 1);
+      ctx.fillStyle = "#f2efe4"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = `italic 700 ${Math.round(clamp(W / 12, 40, 92))}px Georgia, serif`;
+      ctx.fillText(b.text, W/2, H * 0.42);
+      const tw = ctx.measureText(b.text).width;
+      ctx.strokeStyle = "#f2efe4"; ctx.lineWidth = 3; ctx.beginPath();
+      ctx.moveTo(W/2 - tw/2, H * 0.42 + 36); ctx.quadraticCurveTo(W/2, H * 0.42 + 46, W/2 + tw/2, H * 0.42 + 32); ctx.stroke();
+      if (b.sub){ ctx.font = `700 ${Math.round(L.font * 0.9)}px ${MONO}`; ctx.fillText(b.sub.toUpperCase(), W/2, H * 0.42 + 70); }
+      ctx.globalAlpha = 1;
+    }
+    if (game.flash > 0){ ctx.fillStyle = `rgba(200,49,43,${game.flash * 0.3})`; ctx.fillRect(0, 0, W, H); }
+    if (game.slow > 0 && !game.over){
+      ctx.fillStyle = "rgba(242,239,228,.7)"; ctx.font = `700 ${Math.round(L.font * 0.7)}px ${MONO}`;
+      ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText("YAVAŞ ÇEKİM", 16, L.groundY - 16);
+    }
+  }
+  ctx.restore();
+}
+
+let lastT = 0;
+function loop(t){
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (t - (lastT || t)) / 1000); lastT = t;
+  if (game && !game.paused) update(dt);
+  draw();
+}
+
+/* ==========================================================
+   ARAYÜZ
+   ========================================================== */
+const $ = id => document.getElementById(id);
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function updateHUD(){
+  if (!game) return;
+  const h = $("hudLives"); h.innerHTML = "";
+  for (let i = 0; i < 3; i++){ const s = el("i", i < game.lives ? "" : "off", i < game.lives ? "♥" : "♡"); h.append(s); }
+  $("hudScore").textContent = game.score;
+  $("hudLevel").textContent = game.level;
+  $("hudName").textContent = playerName;
+}
+function showScreen(id){ document.querySelectorAll(".screen").forEach(s => s.classList.toggle("show", s.id === id)); }
+function hideScreens(){ document.querySelectorAll(".screen").forEach(s => s.classList.remove("show")); }
+
+function startGame(){
+  const name = $("inpName").value.trim().replace(/\s+/g, " ");
+  if (!name){ $("startErr").textContent = "Önce adını yaz."; $("inpName").focus(); return; }
+  const d = buildDecks();
+  if (d.bully.length + d.safe.length < 4){ $("startErr").textContent = "Oynamak için en az 4 cümle gerekli. Hazır cümleleri aç ya da listeye cümle ekle."; return; }
+  $("startErr").textContent = "";
+  playerName = name; allowLeave = false;
+  newGame(); hideScreens(); hideToast();
+  $("hud").style.display = "flex";
+  pointerX = null;
+  beep(1, 0.01, "sine", 0.0001);
+}
+
+function togglePause(force){
+  if (!game || game.over) return;
+  game.paused = typeof force === "boolean" ? force : !game.paused;
+  if (game.paused) showScreen("scrPause"); else hideScreens();
+  $("btnPause").textContent = game.paused ? "▶" : "II";
+}
+
+function gradeFor(acc, decisions){
+  if (decisions < 5) return "Az oynandı";
+  if (acc >= 90) return "Pekiyi";
+  if (acc >= 75) return "İyi";
+  if (acc >= 60) return "Orta";
+  if (acc >= 45) return "Geçer";
+  return "Gelişiyor";
+}
+
+function remarkFor(g){
+  const hits = g.mistakes.filter(m => m.type === "hit").length;
+  const misses = g.mistakes.filter(m => m.type === "miss");
+  const parts = [];
+  if (g.finishedAll) parts.push(`${playerName}, listedeki tüm cümleleri bitirdin. Zorbalığı ayırt etmede çok başarılısın.`);
+  else if (g.decisions >= 60) parts.push(`${playerName}, uzun ve dikkatli bir oyun çıkardın.`);
+  else if (g.decisions >= 25) parts.push(`${playerName}, iyi bir başlangıç yaptın.`);
+  else parts.push(`${playerName}, bu daha başlangıç.`);
+  if (misses.length > hits){
+    const cnt = {}; misses.forEach(m => cnt[m.item.k] = (cnt[m.item.k] || 0) + 1);
+    const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+    parts.push(`Bazı zorbalıkları gözden kaçırdın; özellikle ${top.toLowerCase()} zorbalığa dikkat et. Sessiz ve görünmez olanlar da zorbalıktır.`);
+  } else if (hits > 0){
+    parts.push("Birkaç olumlu davranışı da zorbalık sandın. Her anlaşmazlık zorbalık değildir: kasıt, tekrar ve güç dengesizliği var mı, ona bak.");
+  } else if (!g.finishedAll){
+    parts.push("Hiç yanlış damga vurmadın, ayırt etme becerin güçlü.");
+  }
+  if (g.bestStreak >= 15) parts.push(`Üst üste ${g.bestStreak} doğru karar verdin.`);
+  return parts.join(" ");
+}
+
+function endGame(win){
+  const g = game; if (!g || g._ended) return;
+  g._ended = true; g.over = true; g.paused = true;
+  win ? sfx.win() : sfx.over(); hideToast();
+  const entry = { id: Date.now() + Math.random(), name: playerName, score: g.score, level: g.level, correct: g.hitsGood + g.passGood, errors: g.errors };
+  ranking.push(entry);
+  ranking.sort((a, b) => b.score - a.score || b.level - a.level || b.correct - a.correct);
+  saveRank();
+  const pos = ranking.findIndex(r => r.id === entry.id) + 1;
+  const total = g.hitsGood + g.passGood + g.errors;
+  const acc = total ? Math.round((g.hitsGood + g.passGood) / total * 100) : 0;
+
+  $("overTitle").textContent = win ? "Tüm cümleler tamamlandı" : "Oyun bitti";
+  $("overWho").textContent = playerName;
+  const rows = [
+    ["Puan", g.score],
+    ["Ulaşılan seviye", g.level],
+    ["Durdurulan zorbalık", g.hitsGood],
+    ["Doğru geçilen davranış", g.passGood],
+    ["Hata", g.errors],
+    ["Doğruluk", `%${acc}`],
+    ["En uzun doğru serisi", g.bestStreak],
+    ["Sınıftaki sırası", `${pos} / ${ranking.length}`]
+  ];
+  const rb = $("reportBody"); rb.innerHTML = "";
+  rows.forEach(([k, v]) => { const tr = el("tr"); tr.append(el("td", null, k), el("td", null, String(v))); rb.append(tr); });
+  $("gradeWord").textContent = gradeFor(acc, total);
+  $("remark").textContent = remarkFor(g);
+
+  const ml = $("mistakeList"); ml.innerHTML = "";
+  const seen = new Set();
+  g.mistakes.forEach(m => {
+    if (seen.has(m.item.t)) return; seen.add(m.item.t);
+    const d = el("div", "fix");
+    d.append(el("div", "s" + (m.type === "hit" ? " struck" : ""), `“${m.item.t}”`));
+    const c = el("div", "c");
+    c.append(el("span", "tag", m.type === "hit" ? "Yanlış damga" : "Kaçırıldı"));
+    c.append((m.item.b ? `Zorbalık (${m.item.k}). ` : "Zorbalık değil. ") + (m.item.a || ""));
+    d.append(c); ml.append(d);
+  });
+  $("mistakeWrap").style.display = g.mistakes.length ? "block" : "none";
+
+  renderRank($("overRank"), entry.id, 10);
+  $("hud").style.display = "none";
+  showScreen("scrOver");
+  $("scrOver").querySelector(".sheet").scrollTop = 0;
+}
+
+function renderRank(container, highlightId, limit){
+  container.innerHTML = "";
+  if (!ranking.length){ container.append(el("p", "muted", "Henüz kimse oynamadı.")); return; }
+  const tbl = el("table");
+  const thead = el("thead"), hr = el("tr");
+  [["#",""],["Oyuncu",""],["Puan","num"],["Seviye","num"],["Doğru","num"]].forEach(([t, c]) => hr.append(el("th", c, t)));
+  thead.append(hr); tbl.append(thead);
+  const tb = el("tbody");
+  let shown = limit ? ranking.slice(0, limit) : ranking.slice();
+  const hiIdx = ranking.findIndex(r => r.id === highlightId);
+  if (limit && hiIdx >= limit) shown.push(ranking[hiIdx]);
+  shown.forEach(r => {
+    const i = ranking.indexOf(r);
+    const tr = el("tr", r.id === highlightId ? "me" : "");
+    tr.append(el("td", "rk", String(i + 1).padStart(2, "0")), el("td", null, r.name), el("td", "num", r.score), el("td", "num", r.level), el("td", "num", r.correct));
+    tb.append(tr);
+  });
+  tbl.append(tb); container.append(tbl);
+}
+
+function showFinal(){
+  allowLeave = true;
+  game = null;
+  const pod = $("podium"); pod.innerHTML = "";
+  const order = [1, 0, 2]; // 2. - 1. - 3.
+  order.forEach(i => {
+    const r = ranking[i];
+    const p = el("div", `p p${i + 1}`);
+    if (r){ p.append(el("div", "name", r.name), el("div", "pts", `${r.score} puan`)); }
+    else { p.append(el("div", "name", "—"), el("div", "pts", " ")); }
+    p.append(el("div", "block", String(i + 1)));
+    pod.append(p);
+  });
+  $("podium").style.display = ranking.length ? "grid" : "none";
+  $("finalInfo").textContent = ranking.length ? `Bu oturumda ${ranking.length} oyun oynandı.` : "Bu oturumda henüz oyun oynanmadı.";
+  renderRank($("finalRank"), null, 0);
+  $("hud").style.display = "none";
+  showScreen("scrFinal");
+}
+
+function refreshStartScreen(){
+  const d = buildDecks();
+  $("listInfo").textContent = `${d.bully.length + d.safe.length} cümle aktif` + (customItems.length ? ` · ${customItems.length} tanesi senin` : "");
+  $("startRankWrap").style.display = ranking.length ? "block" : "none";
+  renderRank($("startRank"), null, 5);
+}
+
+/* Liste yönetimi */
+function renderList(){
+  $("customCount").textContent = customItems.length;
+  $("defCount").textContent = DEFAULT_ITEMS.length;
+  $("chkDefault").checked = settings.useDefault;
+  const c = $("customList"); c.innerHTML = "";
+  if (!customItems.length) c.append(el("p", "muted", "Henüz cümle eklemedin."));
+  customItems.forEach((it, idx) => {
+    const row = el("div", "item"), tx = el("div", "tx");
+    tx.append(el("div", "s", it.t), el("div", "m " + (it.b ? "b" : "n"), it.b ? `Zorbalık · ${it.k}` : "Zorbalık değil"));
+    if (it.a) tx.append(el("div", "a", it.a));
+    const del = el("button", "btn small ghost", "Sil");
+    del.onclick = () => { customItems.splice(idx, 1); saveCustom(); renderList(); };
+    row.append(tx, del); c.append(row);
+  });
+  validateListSettings();
+}
+function validateListSettings(){
+  const d = buildDecks();
+  $("listErr").textContent = (d.bully.length + d.safe.length < 4) ? "Oyun için en az 4 cümle gerekli. Hazır cümleleri aç ya da daha fazla cümle ekle." : "";
+}
+function addItem(){
+  const t = $("inpText").value.trim().replace(/\s+/g, " "), msg = $("addMsg");
+  if (t.length < 5){ msg.className = "err"; msg.textContent = "Cümle en az 5 karakter olmalı."; return; }
+  const all = new Set(DEFAULT_ITEMS.concat(customItems).map(i => keyOf(i.t)));
+  if (all.has(keyOf(t))){ msg.className = "err"; msg.textContent = "Bu cümle zaten listede."; return; }
+  const b = document.querySelector('input[name="kind"]:checked').value === "b";
+  customItems.unshift({ t, b, k: b ? $("inpCat").value : "Zorbalık değil", a: $("inpExpl").value.trim() });
+  if (!saveCustom()){ msg.className = "err"; msg.textContent = "Kaydedilemedi (tarayıcı depolaması kapalı olabilir)."; return; }
+  $("inpText").value = ""; $("inpExpl").value = ""; $("charCount").textContent = "0/70";
+  msg.className = "ok"; msg.textContent = "✓ Eklendi ve kaydedildi";
+  setTimeout(() => { msg.textContent = ""; }, 2000);
+  renderList(); $("inpText").focus();
+}
+
+/* Olaylar */
+$("btnStart").onclick = startGame;
+$("inpName").addEventListener("keydown", e => { if (e.key === "Enter") startGame(); });
+$("btnPause").onclick = () => togglePause();
+$("btnResume").onclick = () => togglePause(false);
+$("btnQuit").onclick = () => { if (game){ game.paused = false; endGame(false); } };
+function syncSoundBtn(){ $("btnSound").textContent = settings.sound ? "SES" : "SESSİZ"; $("btnSound").style.width = settings.sound ? "44px" : "64px"; }
+$("btnSound").onclick = () => { settings.sound = !settings.sound; saveSettings(); syncSoundBtn(); };
+syncSoundBtn();
+$("btnAgain").onclick = () => { $("inpName").value = playerName; startGame(); };
+$("btnNewPlayer").onclick = () => { game = null; $("inpName").value = ""; refreshStartScreen(); showScreen("scrStart"); $("inpName").focus(); };
+$("btnFinish").onclick = showFinal;
+$("btnFinalBack").onclick = () => { allowLeave = false; $("inpName").value = ""; refreshStartScreen(); showScreen("scrStart"); };
+$("btnFinalReset").onclick = () => {
+  if (ranking.length && !confirm("Bu oturumun sıralaması silinsin mi?")) return;
+  ranking = []; saveRank(); allowLeave = false; $("inpName").value = ""; refreshStartScreen(); showScreen("scrStart"); $("inpName").focus();
+};
+
+$("btnOpenList").onclick = () => { renderList(); showScreen("scrList"); };
+$("btnCloseList").onclick = () => { refreshStartScreen(); showScreen("scrStart"); };
+$("btnAdd").onclick = addItem;
+$("inpText").addEventListener("keydown", e => { if (e.key === "Enter") addItem(); });
+$("inpText").addEventListener("input", e => { $("charCount").textContent = `${e.target.value.length}/70`; });
+document.querySelectorAll('input[name="kind"]').forEach(r => r.addEventListener("change", () => {
+  $("catWrap").style.visibility = document.querySelector('input[name="kind"]:checked').value === "b" ? "visible" : "hidden";
+}));
+$("chkDefault").onchange = e => { settings.useDefault = e.target.checked; saveSettings(); validateListSettings(); };
+$("btnClearAll").onclick = () => {
+  if (!customItems.length) return;
+  if (confirm(`Eklediğin ${customItems.length} cümlenin hepsi silinsin mi? Bu işlem geri alınamaz.`)){ customItems = []; saveCustom(); renderList(); }
+};
+$("btnExport").onclick = () => {
+  const blob = new Blob([JSON.stringify(customItems, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "dur-de-cumle-listesi.json";
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("btnImport").onclick = () => $("fileImport").click();
+$("fileImport").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const data = JSON.parse(r.result); if (!Array.isArray(data)) throw 0;
+      const existing = new Set(DEFAULT_ITEMS.concat(customItems).map(i => keyOf(i.t)));
+      let added = 0;
+      data.forEach(d => {
+        if (!d || typeof d.t !== "string") return;
+        const t = d.t.trim().replace(/\s+/g, " ").slice(0, 70);
+        if (t.length < 5 || existing.has(keyOf(t))) return;
+        const b = !!d.b; let k = d.k === "Sosyal (İlişkisel)" ? "Sosyal" : d.k;
+        customItems.push({ t, b, k: b ? (CATS.includes(k) ? k : "Sözel") : "Zorbalık değil", a: typeof d.a === "string" ? d.a.slice(0, 140) : "" });
+        existing.add(keyOf(t)); added++;
+      });
+      saveCustom(); renderList();
+      $("addMsg").className = "ok"; $("addMsg").textContent = `✓ ${added} cümle içe aktarıldı`;
+    }catch(err){ $("addMsg").className = "err"; $("addMsg").textContent = "Dosya okunamadı. Bu oyunun dışa aktardığı .json dosyasını seç."; }
+    e.target.value = "";
+  };
+  r.readAsText(f);
+};
+
+document.addEventListener("visibilitychange", () => { if (document.hidden && game && !game.over && !game.paused) togglePause(true); });
+window.addEventListener("blur", () => { keys["ArrowLeft"] = keys["ArrowRight"] = false; });
+window.addEventListener("beforeunload", e => { if (allowLeave) return; e.preventDefault(); e.returnValue = ""; return ""; });
+
+window.addEventListener("resize", resize);
+resize();
+refreshStartScreen();
+requestAnimationFrame(loop);
+setTimeout(() => $("inpName").focus(), 100);
+</script>
+</body>
+</html>
