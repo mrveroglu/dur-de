@@ -20,6 +20,11 @@
   canvas{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair}
   button{font-family:inherit;cursor:pointer}
 
+  /* ---------- İmza (her ekranda sağ altta) ---------- */
+  #credit{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));z-index:20;
+          pointer-events:none;font-family:var(--serif);font-style:italic;font-size:clamp(12px,1.4vw,15px);
+          color:var(--chalk);opacity:.8;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
+
   /* ---------- HUD: tahtaya tebeşirle yazılmış ---------- */
   #hud{position:fixed;top:0;left:0;right:0;display:none;align-items:center;gap:clamp(12px,3vw,34px);
        padding:12px max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));
@@ -51,7 +56,7 @@
   #toast .k{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;border:1.5px solid var(--red);color:var(--red);padding:1px 6px;margin-left:4px;transform:rotate(-2deg)}
 
   /* ---------- Ekran kabukları ---------- */
-  .screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:10;padding:14px;
+  .screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:10;padding:14px 14px 30px;
           background:rgba(12,20,16,.74)}
   .screen.show{display:flex}
   .sheet{position:relative;width:min(96vw,780px);max-height:94vh;overflow:auto;color:var(--ink);
@@ -195,6 +200,8 @@
 <body>
 
 <canvas id="game"></canvas>
+
+<div id="credit">Merve Eroğlu tarafından yapıldı</div>
 
 <div id="hud">
   <div><span class="lbl">Can</span><span class="val hearts" id="hudLives"></span></div>
@@ -656,16 +663,20 @@ function resize(){
   canvas.style.width = W + "px"; canvas.style.height = H + "px";
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const minSide = Math.min(W, H), narrow = W < 600;
+  const gap = 8;
   L = {
-    narrow,
-    font: Math.round(clamp(minSide / 34, 15, 24)),
-    noteW: Math.round(clamp(narrow ? W * 0.8 : W * 0.29, 200, 380)),
-    pad: Math.round(clamp(minSide / 50, 12, 18)),
+    narrow, gap,
+    // Mobilde iki sütun: notlar yan yana düşer
+    lanes: narrow ? 2 : 0,
+    font: narrow ? Math.round(clamp(W / 27, 13, 15)) : Math.round(clamp(minSide / 34, 15, 24)),
+    noteW: narrow ? Math.floor((W - gap * 3) / 2) : Math.round(clamp(W * 0.29, 200, 380)),
+    pad: narrow ? 10 : Math.round(clamp(minSide / 50, 12, 18)),
+    indent: narrow ? 8 : 14,
     stampW: Math.round(clamp(W / 11, 70, 104)),
     trayH: Math.round(clamp(H * 0.13, 70, 110)),
     topSafe: 74
   };
-  L.lineH = Math.round(L.font * 1.3);
+  L.lineH = Math.round(L.font * (narrow ? 1.25 : 1.3));
   L.groundY = H - L.trayH;
   makeBoardTexture();
   if (game){ game.notes.forEach(measureNote); game.lx = clamp(game.lx, L.stampW/2, W - L.stampW/2); }
@@ -734,10 +745,12 @@ function wrapText(text, maxW){
 }
 function measureNote(n){
   n.w = L.noteW;
-  n.lines = wrapText(n.item.t, n.w - L.pad * 2 - 14);
+  n.lines = wrapText(n.item.t, n.w - L.pad * 2 - L.indent);
   n.h = n.lines.length * L.lineH + L.pad * 2 + 6;
-  n.x = clamp(n.x, 10, W - n.w - 10);
+  if (L.lanes && n.lane != null) n.x = laneX(n.lane);
+  else { if (n.lane != null) n.lane = null; n.x = clamp(n.x, 10, W - n.w - 10); }
 }
+const laneX = i => L.gap + i * (L.noteW + L.gap);
 
 /* ==========================================================
    OYUN
@@ -788,25 +801,47 @@ function levelParams(lv){
   const secs = Math.max(4.2, 10 - (lv - 1) * 0.6);
   return {
     speed: travel / secs,
-    interval: Math.max(1.2, 3.1 - (lv - 1) * 0.2),
-    maxActive: Math.min(L.narrow ? 3 : 4, (L.narrow ? 1 : 2) + Math.floor((lv + 1) / 3))
+    interval: L.lanes ? Math.max(1.0, 2.4 - (lv - 1) * 0.15) : Math.max(1.2, 3.1 - (lv - 1) * 0.2),
+    maxActive: L.lanes ? Math.min(4, 2 + Math.floor((lv - 1) / 3)) : Math.min(4, 2 + Math.floor((lv + 1) / 3))
   };
+}
+/* Mobil: üst kısmı boş olan, en az notu taşıyan sütunu seç */
+function freeLane(h){
+  let best = -1, bestCount = 1e9;
+  for (let i = 0; i < L.lanes; i++){
+    const inLane = game.notes.filter(o => o.lane === i);
+    const topMost = inLane.reduce((m, o) => Math.min(m, o.y), 1e9);
+    if (topMost < L.topSafe + 24) continue; // sütunun üstü dolu
+    const c = inLane.length + Math.random() * 0.5;
+    if (c < bestCount){ bestCount = c; best = i; }
+  }
+  return best;
 }
 
 const PAPERS = ["#fbf7ea","#fbf7ea","#fdf9ef","#fff3a8","#f6f1e1"];
 function spawnNote(){
+  // Mobilde önce boş sütun var mı bak; yoksa cümle harcamadan bekle
+  let lane = null;
+  if (L.lanes){ lane = freeLane(); if (lane < 0) return false; }
   const item = pickItem();
   if (!item) return false;
-  const n = { item, x:0, y:0, w:0, h:0, lines:[], vy:0, rot:rand(-0.05, 0.05), sway:rand(0, 6.28), paper:PAPERS[Math.floor(Math.random()*PAPERS.length)], tape:rand(-0.15, 0.15) };
+  const n = { item, lane, x:0, y:0, w:0, h:0, lines:[], vy:0, rot: L.lanes ? rand(-0.025, 0.025) : rand(-0.05, 0.05), sway:rand(0, 6.28), paper:PAPERS[Math.floor(Math.random()*PAPERS.length)], tape:rand(-0.15, 0.15) };
   measureNote(n);
-  let best = 10, bestD = -1;
-  for (let i = 0; i < 14; i++){
-    const x = rand(10, Math.max(10, W - n.w - 10)); let minD = 1e9;
-    for (const o of game.notes){ if (o.y < H * 0.5) minD = Math.min(minD, Math.abs((o.x + o.w/2) - (x + n.w/2))); }
-    if (minD > bestD){ bestD = minD; best = x; }
+  let speed = levelParams(game.level).speed * rand(0.92, 1.08);
+  if (L.lanes){
+    // Aynı sütundaki nota yetişip üst üste binmesin
+    for (const o of game.notes) if (o.lane === lane) speed = Math.min(speed, o.vy);
+  } else {
+    let best = 10, bestD = -1;
+    for (let i = 0; i < 14; i++){
+      const x = rand(10, Math.max(10, W - n.w - 10)); let minD = 1e9;
+      for (const o of game.notes){ if (o.y < H * 0.5) minD = Math.min(minD, Math.abs((o.x + o.w/2) - (x + n.w/2))); }
+      if (minD > bestD){ bestD = minD; best = x; }
+    }
+    n.x = best;
   }
-  n.x = best; n.y = L.topSafe - n.h - 16;
-  n.vy = levelParams(game.level).speed * rand(0.92, 1.08);
+  n.y = L.topSafe - n.h - 16;
+  n.vy = speed;
   game.notes.push(n);
   return true;
 }
@@ -990,19 +1025,20 @@ function drawNoteBody(n){
   if (!sticky){
     ctx.strokeStyle = "rgba(110,150,205,.35)"; ctx.lineWidth = 1;
     for (let y = -h/2 + L.pad + L.lineH - 3; y < h/2 - 4; y += L.lineH){ ctx.beginPath(); ctx.moveTo(-w/2 + 4, y); ctx.lineTo(w/2 - 4, y); ctx.stroke(); }
-    ctx.strokeStyle = "rgba(224,140,140,.8)"; ctx.beginPath(); ctx.moveTo(-w/2 + 16, -h/2); ctx.lineTo(-w/2 + 16, h/2); ctx.stroke();
+    ctx.strokeStyle = "rgba(224,140,140,.8)"; ctx.beginPath(); ctx.moveTo(-w/2 + L.indent + 2, -h/2); ctx.lineTo(-w/2 + L.indent + 2, h/2); ctx.stroke();
   } else {
     ctx.fillStyle = "rgba(0,0,0,.05)"; ctx.fillRect(-w/2, h/2 - 6, w, 6);
   }
   // bant
   ctx.save(); ctx.translate(0, -h/2); ctx.rotate(n.tape);
-  ctx.fillStyle = "rgba(232,224,200,.78)"; ctx.fillRect(-34, -9, 68, 18);
-  ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(-34, -9, 68, 4);
+  const tw = L.narrow ? 23 : 34;
+  ctx.fillStyle = "rgba(232,224,200,.78)"; ctx.fillRect(-tw, -9, tw * 2, 18);
+  ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(-tw, -9, tw * 2, 4);
   ctx.restore();
   // metin
   ctx.fillStyle = "#1e2a44"; ctx.font = `700 ${L.font}px ${SANS}`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  n.lines.forEach((ln, i) => ctx.fillText(ln, 7, -h/2 + L.pad + 3 + L.lineH * (i + 0.5)));
+  n.lines.forEach((ln, i) => ctx.fillText(ln, L.indent / 2, -h/2 + L.pad + 3 + L.lineH * (i + 0.5)));
 }
 
 function drawNote(n){
